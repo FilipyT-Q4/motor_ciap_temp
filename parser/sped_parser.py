@@ -20,4 +20,3 @@ def selecionar_pasta_speds():
     print(f"{len(arquivos)} arquivos SPED encontrados.")
     return pasta_speds, arquivos
 
-selecionar_pasta_speds()

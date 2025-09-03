@@ -1,19 +1,24 @@
-from parser.sped_parser import processa_speds
+from parser.sped_parser import selecionar_pasta_speds
 from parser.carrega_excel import carregar_planilhas_auxiliares
 import os
+from gerador.bloco_g import gerar_g110, gerar_g125
 
 def main():
-    print("Iniciando automação CIAP...")
+    print("Automação CIAP - Iniciando...\n")
 
-    # Etapa 1: Seleção da pasta com SPEDs
-    pasta_speds, arquivos_sped = processa_speds()
-
-    # Etapa 2: Seleciona pasta pai (onde estão as planilhas) — assume que planilhas estão no mesmo nível da pasta SPED
-    pasta_base = os.path.dirname(pasta_speds)
-    planilhas = carregar_planilhas_auxiliares(pasta_base)
-
-    # Etapa 3: Chamada aos módulos geradores (ex: gerar_bloco_g)
-    # ...
-
+    # Etapa 1: Seleciona pasta com SPEDs
+    pasta_speds, arquivos_sped = selecionar_pasta_speds()
+    
+    # Etapa 2: Seleciona manualmente os arquivos auxiliares
+    planilhas = carregar_planilhas_auxiliares()
+    
+    df_ciap = planilhas["ciap"]
+    df_fator = planilhas["fator"]
+    # Etapa 3: Passar para os módulos de geração de blocos (Bloco G etc.)
+    registros_g125 = gerar_g125(df_ciap, mes=7, ano=2025)
+    for linha in registros_g125:
+        print(linha)
+    linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, mes=7, ano=2025)
+    print(linha_g110)
 if __name__ == "__main__":
     main()
