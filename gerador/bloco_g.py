@@ -2,18 +2,19 @@ from datetime import datetime, timedelta
 import math
 import pandas as pd
 import unicodedata
+from dateutil.relativedelta import relativedelta
 
 def format_valor(valor):
     """
     Converte valores mal formatados como '248,578,14', '5.178.71', etc.
-    para float e retorna como string no padrão brasileiro: 248.578,14
+    para float e retorna como string no padrão brasileiro: 248578,14
+    (sem separador de milhar)
     """
     if pd.isna(valor):  # Trata NaN diretamente
         return "0,00"
 
     if isinstance(valor, str):
         valor = valor.strip()
-
         if not valor:
             return "0,00"
 
@@ -38,9 +39,19 @@ def format_valor(valor):
         print(f"[ERRO] Valor inválido para conversão: '{valor}' ({e})")
         return "0,00"
 
-    inteiro, decimal = f"{valor_float:.2f}".split('.')
-    inteiro_formatado = "{:,}".format(int(inteiro)).replace(",", ".")
-    return f"{inteiro_formatado},{decimal}"
+    return f"{valor_float:.2f}".replace('.', ',')
+    
+def format_decimal(valor):
+    """Formata um número float para padrão brasileiro: 123456789,01 (sem milhar)."""
+    if pd.isna(valor):
+        return "0,00"
+    
+    try:
+        valor_float = float(valor)
+    except Exception:
+        return "0,00"
+    
+    return f"{valor_float:.2f}".replace('.', ',')
 
 def parse_float(valor):
     """Converte string com ponto e vírgula para float de forma segura."""
@@ -51,11 +62,7 @@ def parse_float(valor):
 def gerar_g001():
     return "|G001|0|"
 
-from datetime import datetime, timedelta
-import pandas as pd
-import unicodedata
-
-def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano):
+def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano, outros_creditos=0):
     # === Datas Inicial e Final ===
     data_ini = f"01{mes:02d}{ano}"
     ultimo_dia = (datetime(ano, mes % 12 + 1, 1) - timedelta(days=1)).day
@@ -122,8 +129,6 @@ def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano):
 
     v_icms_aprop = df_ciap[col_recorrente[0]].fillna(0).sum()
 
-    # === Outros créditos ===
-    outros_creditos = 0
 
     return (
         f"|G110|{data_ini}|{data_fim}|"
@@ -170,3 +175,53 @@ def gerar_g125(df_ciap, mes, ano):
             registros.append(linha_ba)
 
     return registros
+
+def gerar_g126(df_fator, df_ciap, mes, ano):
+    registros = []
+    total_aprop = 0.0
+
+    # Filtra itens novos
+    df_novos = df_ciap[df_ciap["item novo"].astype(str).str.lower().str.strip() == "sim"]
+
+    for _, linha in df_novos.iterrows():
+        try:
+            mes_ativ = linha["mês ativação"]
+            if isinstance(mes_ativ, str):
+                dt_inicio = pd.to_datetime("01/" + mes_ativ, format="%d/%m/%Y")
+            else:
+                dt_inicio = pd.Timestamp(mes_ativ).replace(day=1)
+        except Exception as e:
+            print(f"[ERRO] Mês Ativação inválido: {mes_ativ} ({e})")
+            continue
+
+        parcela = 1
+        prox_data = dt_inicio
+
+        while prox_data < datetime(ano, mes, 1):
+            data_ini = prox_data.replace(day=1)
+            data_fim = (data_ini + pd.offsets.MonthEnd(0)).date()
+
+            data_ini_str = data_ini.strftime("%d%m%Y")
+            data_fim_str = data_fim.strftime("%d%m%Y")
+            parcela_str = str(parcela).zfill(3)
+
+            periodo_str = data_ini.strftime("%d%m%Y")
+            df_fator['período'] = df_fator['período'].astype(str).str.zfill(8)
+            linha_fator = df_fator[df_fator["período"] == periodo_str]
+            if linha_fator.empty:
+                raise ValueError(f"período {periodo_str} não encontrado na Fator CIAP.")
+
+            saidas_trib = float(linha_fator.iloc[0]["valor total saídas tributadas"])
+            saidas_total = float(linha_fator.iloc[0]["valor total saídas"])
+            fator_aprop = (linha_fator.iloc[0]["fator de apropriação"])
+            valor_parcela = str(linha["parcela 1/48"]).strip()
+            # Nome da coluna da PARCELA MENSAL: 'MM/YYYY' em lower()
+            col_aprop = data_ini.strftime("%m/%Y").lower()
+            valor_aprop = float(linha.get(col_aprop, 0.0))
+            registro = f"|G126|{data_ini_str}|{data_fim_str}|{parcela_str}|{format_decimal(valor_parcela)}|{format_decimal(saidas_trib)}|{format_decimal(saidas_total)}|{fator_aprop}|{format_decimal(valor_aprop)}|"
+            registros.append(registro)
+            total_aprop += valor_aprop
+            parcela += 1
+            prox_data += relativedelta(months=1)
+
+    return registros, total_aprop
