@@ -1,6 +1,9 @@
 import tkinter as tk
 from tkinter import filedialog
 import pandas as pd
+import re
+import unicodedata
+from datetime import datetime
 
 def normalizar_headers(df):
     df.columns = (
@@ -38,4 +41,52 @@ def carregar_planilhas_auxiliares():
         "fator": df_fator,
         "reg_0190": df_0190
     }
+
+def formatar_dtlçto_padrao(df, coluna="dtlçto", nova_coluna="dt_padrao"):
+    def formatar(valor):
+        if pd.isna(valor):
+            return None
+
+        valor = str(valor).strip().replace("/", "").replace(" ", "").replace("\n", "").replace("\r", "")
+
+        try:
+            # Padrão 8 dígitos direto (ex: 12072025)
+            if re.fullmatch(r"\d{8}", valor):
+                dia = valor[:2]
+                mes = valor[2:4]
+                ano = valor[4:]
+                return f"{dia}{mes}{ano}"
+
+            # Padrão 7 dígitos (ex: 9122023 -> 09/12/2023)
+            elif re.fullmatch(r"\d{7}", valor):
+                dia = valor[:1]
+                mes = valor[1:3]
+                ano = valor[3:]
+                return f"{dia.zfill(2)}{mes.zfill(2)}{ano}"
+
+            # Padrão 6 dígitos (ex: 5042023 -> 05/04/2023)
+            elif re.fullmatch(r"\d{6}", valor):
+                dia = valor[:1]
+                mes = valor[1:3]
+                ano = valor[3:]
+                return f"{dia.zfill(2)}{mes.zfill(2)}{ano}"
+
+            # Padrão com barra (ex: 2/8/2023 ou 02/08/2023)
+            elif re.fullmatch(r"\d{1,2}/\d{1,2}/\d{2,4}", valor):
+                dt = pd.to_datetime(valor, dayfirst=True)
+                return dt.strftime("%d%m%Y")
+
+        except Exception as e:
+            return None
+
+        return None
+
+    df[nova_coluna] = df[coluna].apply(formatar)
+    return df
+
+
+#planilhas = carregar_planilhas_auxiliares()
+#df_ciap = planilhas["ciap"]
+
+#print(df_ciap['chave xml'])
 

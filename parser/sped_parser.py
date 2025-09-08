@@ -2,6 +2,7 @@ import os
 import tkinter as tk
 from tkinter import filedialog
 
+
 def selecionar_pasta_speds():
     root = tk.Tk()
     root.withdraw()
@@ -19,4 +20,79 @@ def selecionar_pasta_speds():
 
     print(f"{len(arquivos)} arquivos SPED encontrados.")
     return pasta_speds, arquivos
+
+
+def extrair_c100_dados(arquivos_sped):
+    """
+    Extrai dados do registro C100 dos arquivos SPED fornecidos.
+    Retorna um dicionário com chave da NFe como chave e os dados relevantes como valor.
+    """
+    c100_dict = {}
+
+    for caminho in arquivos_sped:
+        try:
+            with open(caminho, 'r', encoding='latin1') as f:
+                for linha in f:
+                    if not linha.startswith("|C100|"):
+                        continue
+
+                    partes = linha.strip().split("|")
+
+                    if len(partes) < 12:
+                        continue  # Linha incompleta
+
+                    try:
+                        situacao = partes[1].strip()
+                        emitente = partes[2].strip()
+                        cod_part = partes[4].strip()
+                        cod_mod = partes[5].strip()
+                        serie = partes[7].strip()
+                        numero = partes[8].strip()
+                        chave = partes[9].strip()
+                        data_emissao = partes[10].strip()
+                    except Exception as e:
+                        print(f"[ERRO] Parsing da linha C100 falhou: {e}")
+                        continue
+
+                    # Validação mínima da chave NFe
+                    if len(chave) == 44 and chave.isdigit():
+                        c100_dict[chave] = {
+                            "situacao": situacao,
+                            "emitente": emitente,
+                            "cod_part": cod_part,
+                            "cod_mod": cod_mod,
+                            "serie": serie,
+                            "numero": numero,
+                            "data_emissao": data_emissao,
+                            "arquivo_origem": os.path.basename(caminho)
+                        }
+                    else:
+                        print(f"[AVISO] Chave NFe inválida: {chave} (arquivo: {caminho})")
+
+        except Exception as e:
+            print(f"[ERRO] Falha ao abrir {caminho}: {e}")
+
+    print(f"[INFO] Total de registros C100 extraídos: {len(c100_dict)}")
+    return c100_dict
+
+def filtrar_arquivos_relevantes(arquivos_sped, lista_meses_ano):
+    arquivos_filtrados = []
+
+    for caminho in arquivos_sped:
+        nome_arquivo = os.path.basename(caminho).lower()
+
+        for mes, ano in lista_meses_ano:
+            # Novos padrões baseados em "SPED_YYYY_MM"
+            padrao1 = f"{ano}_{mes:02d}"     # Ex: '2025_07'
+            padrao2 = f"{ano}{mes:02d}"      # Ex: '202507'
+            padrao3 = f"{mes:02d}_{ano}"     # Ex: '07_2025'
+            padrao4 = f"{mes:02d}{ano}"      # Ex: '072025'
+
+            if padrao1 in nome_arquivo or padrao2 in nome_arquivo or padrao3 in nome_arquivo or padrao4 in nome_arquivo:
+                arquivos_filtrados.append(caminho)
+                break  # já achou um match
+    print(f"[DEBUG] Arquivos SPED filtrados ({len(arquivos_filtrados)}):")
+    for f in arquivos_filtrados:
+        print("  -", os.path.basename(f))
+    return arquivos_filtrados
 

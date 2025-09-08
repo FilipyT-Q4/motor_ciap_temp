@@ -3,7 +3,28 @@ import math
 import pandas as pd
 import unicodedata
 from dateutil.relativedelta import relativedelta
+from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes
+import re
 
+def normalizar_chave(chave_str):
+    """
+    Remove todos os espaços da chave e retorna exatamente os primeiros 44 dígitos numéricos.
+    Se a quantidade de dígitos for diferente de 44 após a limpeza, retorna None.
+    """
+    if not chave_str:
+        return None
+
+    # Remove todos os espaços e mantém apenas dígitos
+    apenas_digitos = re.sub(r"\D", "", str(chave_str))
+
+    if len(apenas_digitos) == 44:
+        return apenas_digitos
+    else:
+        print(f"[ERRO] Chave com {len(apenas_digitos)} dígitos após limpeza: {chave_str!r}")
+        return None
+
+
+    
 def format_valor(valor):
     """
     Converte valores mal formatados como '248,578,14', '5.178.71', etc.
@@ -58,6 +79,43 @@ def parse_float(valor):
     if pd.isna(valor):
         return 0.0
     return float(str(valor).replace('.', '').replace(',', '.').strip())
+
+def parse_data_brasileira(data_str):
+    """
+    Converte datas como '2082023', '9122022', '5042023' ou '2024-12-05 00:00:00' para datetime.
+    """
+    # Se já for datetime, retorna direto
+    if isinstance(data_str, datetime):
+        return data_str
+
+    data_str = str(data_str).strip()
+
+    # Se parecer ISO (ex: '2024-12-05 00:00:00')
+    if "-" in data_str:
+        try:
+            return pd.to_datetime(data_str)
+        except Exception:
+            pass
+
+    if not data_str.isdigit():
+        raise ValueError(f"Valor não numérico: {data_str}")
+
+    if len(data_str) == 8:
+        dia = int(data_str[:2])
+        mes = int(data_str[2:4])
+        ano = int(data_str[4:])
+    elif len(data_str) == 7:
+        dia = int(data_str[0])
+        mes = int(data_str[1:3])
+        ano = int(data_str[3:])
+    elif len(data_str) == 6:
+        dia = int(data_str[0])
+        mes = int(data_str[1])
+        ano = int(data_str[2:])
+    else:
+        raise ValueError(f"Formato inválido: {data_str}")
+
+    return datetime(ano, mes, dia)
 
 def gerar_g001():
     return "|G001|0|"
@@ -143,6 +201,7 @@ def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano, outros_creditos=0):
 
 def gerar_g125(df_ciap, mes, ano):
     registros = []
+    linhas_utilizadas = []
     data_mov = f"01{mes:02d}{ano}"
 
     # Filtra apenas os itens ativados
@@ -166,6 +225,11 @@ def gerar_g125(df_ciap, mes, ano):
             f"{parcela_num}|{format_valor(valor_parcela)}|"
         )
         registros.append(linha_g125)
+        row_dict = row.to_dict()
+        row_dict["data_mov"] = data_mov
+        row_dict["tipo_mov"] = tipo_mov
+        row_dict["cod_item_sped"] = cod_item
+        linhas_utilizadas.append(row_dict)
 
         # Se SI, gerar linha BA
         if tipo_mov == "SI":
@@ -174,7 +238,11 @@ def gerar_g125(df_ciap, mes, ano):
             )
             registros.append(linha_ba)
 
-    return registros
+    df_utilizados = pd.DataFrame(linhas_utilizadas)
+    print(f"[INFO] G125: {len(registros)} registros gerados para {len(df_utilizados)} linhas utilizadas.")
+    return registros, df_utilizados
+
+
 
 def gerar_g126(df_fator, df_ciap, mes, ano):
     registros = []
@@ -225,3 +293,71 @@ def gerar_g126(df_fator, df_ciap, mes, ano):
             prox_data += relativedelta(months=1)
 
     return registros, total_aprop
+
+def gerar_g130(df_utilizados, arquivos_sped):
+    """
+    Gera os registros G130 com base nas notas utilizadas no G125 e nos arquivos SPED.
+    """
+    registros = []
+
+    for idx, linha in df_utilizados.iterrows():
+        chave_bruta = linha.get("chave xml", "")
+        chave = normalizar_chave(chave_bruta)
+
+        if not chave:
+            print(f"[AVISO] Linha {idx}: Chave NFe inválida ou ausente: '{chave_bruta}'")
+            continue
+
+        data_doc = linha.get("dtlçto")
+        if pd.isna(data_doc):
+            print(f"[AVISO] Linha {idx}: Data de lançamento ausente.")
+            continue
+
+        try:
+            data_dt = parse_data_brasileira(data_doc)
+            mes, ano = data_dt.month, data_dt.year
+        except Exception as e:
+            print(f"[ERRO] Linha {idx}: Falha ao interpretar data '{data_doc}': {e}")
+            continue
+
+        arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes, ano)])
+        if not arquivos_filtrados:
+            print(f"[AVISO] Linha {idx}: Nenhum SPED encontrado para {mes:02d}/{ano}.")
+            continue
+
+        c100_dict = extrair_c100_dados(arquivos_filtrados)
+        if chave not in c100_dict:
+            print(f"[AVISO] Linha {idx}: Chave NFe {chave} não encontrada no C100.")
+            continue
+
+        dados = c100_dict[chave]
+
+        # Garantir formatação correta da data de emissão
+        try:
+            data_emissao = dados.get("data_emissao")
+            if isinstance(data_emissao, pd.Timestamp):
+                data_formatada = data_emissao.strftime("%d%m%Y")
+            elif isinstance(data_emissao, str) and len(data_emissao) == 8 and data_emissao.isdigit():
+        # formato ddMMyyyy já correto
+                data_formatada = data_emissao
+            else:
+        # tenta converter com formato explícito
+                data_formatada = pd.to_datetime(data_emissao, format="%d%m%Y").strftime("%d%m%Y")
+        except Exception as e:
+            print(f"[ERRO] Linha {idx}: Data de emissão inválida na chave {chave}: {e}")
+            continue
+
+        ind_emit = str(dados.get("ind_emit", "0"))
+        cod_part = str(dados.get("cod_part", "")).strip()
+        cod_mod = str(dados.get("cod_mod", "")).zfill(2)  # Ex: 55
+        serie = str(dados.get("serie", "")).zfill(3)      # Ex: 001
+        numero = str(dados.get("numero", "")).zfill(9)    # Ex: 000006703
+
+        linha_g130 = (
+            f"|G130|{ind_emit}|{cod_part}|{cod_mod}|{serie}|{numero}|{chave}|{data_formatada}||"
+        )
+
+        registros.append(linha_g130)
+
+    print(f"[INFO] G130: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
+    return registros
