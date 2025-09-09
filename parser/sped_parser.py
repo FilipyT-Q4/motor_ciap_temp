@@ -75,6 +75,42 @@ def extrair_c100_dados(arquivos_sped):
     print(f"[INFO] Total de registros C100 extraídos: {len(c100_dict)}")
     return c100_dict
 
+def extrair_c170_dados(arquivos_sped):
+    """
+    Extrai registros C170 dos arquivos SPED e os organiza por chave da NFe.
+    Retorna: {chave_nfe: [lista de dicts com campos relevantes]}
+    """
+    c170_dict = {}
+    for arquivo in arquivos_sped:
+        with open(arquivo, "r", encoding="latin1") as f:
+            linhas = f.readlines()
+
+        chave_atual = None
+        for linha in linhas:
+            if linha.startswith("|C100|"):
+                campos = linha.strip().split("|")
+                chave_atual = campos[9].strip()  # campo da chave NFe
+            if linha.startswith("|C170|"):
+                campos = linha.strip().split("|")
+                try:
+                    numero_item = campos[2].zfill(3)
+                    codigo_item = campos[3].zfill(18)
+                    quantidade = str(campos[5])
+                    unidade = campos[6].strip()
+
+                    registro = {
+                        "numero_item": numero_item,
+                        "codigo_item": codigo_item,
+                        "quantidade": quantidade,
+                        "unidade": unidade,
+                    }
+
+                    c170_dict.setdefault(chave_atual, []).append(registro)
+                except Exception as e:
+                    print(f"[ERRO] Ignorando linha C170 inválida: {e}")
+    print(f"[INFO] Total de chaves extraídas do C170: {len(c170_dict)}")
+    return c170_dict
+
 def filtrar_arquivos_relevantes(arquivos_sped, lista_meses_ano):
     arquivos_filtrados = []
 

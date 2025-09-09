@@ -3,7 +3,7 @@ import math
 import pandas as pd
 import unicodedata
 from dateutil.relativedelta import relativedelta
-from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes
+from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
 
 def normalizar_chave(chave_str):
@@ -117,8 +117,6 @@ def parse_data_brasileira(data_str):
 
     return datetime(ano, mes, dia)
 
-def gerar_g001():
-    return "|G001|0|"
 
 def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano, outros_creditos=0):
     # === Datas Inicial e Final ===
@@ -361,3 +359,117 @@ def gerar_g130(df_utilizados, arquivos_sped):
 
     print(f"[INFO] G130: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
     return registros
+
+def gerar_g140(df_utilizados, arquivos_sped):
+    """
+    Gera os registros G140 com base nos itens utilizados no G125 e dados dos arquivos SPED.
+    """
+    registros = []
+
+    for idx, linha in df_utilizados.iterrows():
+        chave = normalizar_chave(linha.get("chave xml", ""))
+
+        if not chave or len(chave) != 44:
+            print(f"[AVISO] Linha {idx}: Chave NFe inválida ou ausente: '{linha.get('chave xml', '')}'")
+            continue
+
+        data_doc = linha.get("dtlçto")
+        if pd.isna(data_doc):
+            print(f"[AVISO] Linha {idx}: Data de lançamento ausente.")
+            continue
+
+        try:
+            data_dt = parse_data_brasileira(data_doc)
+            mes, ano = data_dt.month, data_dt.year
+        except Exception as e:
+            print(f"[ERRO] Linha {idx}: Falha ao interpretar data '{data_doc}': {e}")
+            continue
+
+        arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes, ano)])
+        if not arquivos_filtrados:
+            print(f"[AVISO] Linha {idx}: Nenhum SPED encontrado para {mes:02d}/{ano}.")
+            continue
+
+        c170_dict = extrair_c170_dados(arquivos_filtrados)
+        if chave not in c170_dict:
+            print(f"[AVISO] Linha {idx}: Chave NFe {chave} não encontrada nos registros C170.")
+            continue
+
+        raw_cod_item = str(linha.get("código item sped", "")).strip()
+        cod_item_sped = re.sub(r"[^\d]", "", raw_cod_item).zfill(18)
+        icms_proprio = (linha.get("valor icms nota fiscal", ""))
+        frete_raw = linha.get("valor do frete", 0)
+        frete = "0" if pd.isna(frete_raw) else (frete_raw)
+        difal_raw = linha.get("valor do difal", 0)
+        difal = "0" if pd.isna(difal_raw) else (difal_raw)
+
+        encontrou = False
+        for c170 in c170_dict[chave]:
+            codigo_item_c170 = str(c170.get("codigo_item", "")).zfill(18)
+
+            if codigo_item_c170 == cod_item_sped:
+                numero_item = c170.get("numero_item", "").zfill(3)
+                quantidade = str(c170.get('quantidade', 0))
+                unidade = c170.get("unidade", "").strip().upper()
+                if unidade in ["PEÇ", "PE#", "PÇ"]:
+                    unidade = "PEC"
+
+                linha_g140 = (
+                    f"|G140|{numero_item}|{cod_item_sped}|{quantidade}|{unidade}|{format_valor(icms_proprio)}|0|{format_valor(frete)}|{format_valor(difal)}|"
+                )
+                registros.append(linha_g140)
+                encontrou = True
+                break
+
+        if not encontrou:
+            print(f"[AVISO] Linha {idx}: Código item {cod_item_sped} não encontrado nos registros C170 da chave {chave}.")
+
+    print(f"[INFO] G140: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
+    return registros
+
+def gerar_bloco_g_completo(registros_g110, registros_g125, registros_g130, registros_g140, registros_g126):
+    """
+    Combina todos os registros do bloco G na ordem correta:
+    G001, G110, (G125 + G130 + G140), G126..., G990
+    """
+    bloco = []
+    
+    # 1. Cabeçalho
+    bloco.append("|G001|0|")
+    
+    # 2. G110
+    bloco.append(registros_g110.strip())
+
+    # 3. G125 + G130 + G140
+    i_g130 = 0
+    i_g140 = 0
+    total_g125 = len(registros_g125)
+
+    while i_g130 < len(registros_g130) and i_g140 < len(registros_g140):
+        linha = registros_g125[i_g130]
+        bloco.append(linha)
+
+        # Verifica se é tipo "SI", então gera também a linha "BA"
+        if "|SI|" in linha:
+            i_g130 += 1
+            bloco.append(registros_g125[i_g130])  # BA
+            i_g130 += 1
+        else:
+            i_g130 += 1
+
+        # G130 e G140 relacionados
+        if i_g130 // 2 <= len(registros_g130):
+            bloco.append(registros_g130[i_g140])
+            bloco.append(registros_g140[i_g140])
+            i_g140 += 1
+
+    # 4. G126 - vem somente ao final
+    bloco.extend(registros_g126)
+
+    # 5. Rodapé - G990
+    total_linhas = len(bloco) + 1  # +1 por causa do próprio G990
+    if len(registros_g130) != len(registros_g140):
+        print("[AVISO] Quantidade de G130 e G140 não bate.")
+    bloco.append(f"|G990|{total_linhas}|")
+
+    return bloco
