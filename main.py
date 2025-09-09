@@ -27,6 +27,7 @@ def main():
     registros_g140=registros_g140,
     registros_g126=registros_g126
 )
-    print(bloco_g)
+    for linha in bloco_g:
+        print(linha)
 if __name__ == "__main__":
     main()

@@ -5,6 +5,7 @@ import unicodedata
 from dateutil.relativedelta import relativedelta
 from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
+from collections import defaultdict
 
 def normalizar_chave(chave_str):
     """
@@ -206,7 +207,8 @@ def gerar_g125(df_ciap, mes, ano):
     ativados = df_ciap[df_ciap["item ativado"].str.lower() == "sim"]
 
     for _, row in ativados.iterrows():
-        cod_item = str(row["código item sped"]).zfill(18)
+        raw_cod_item = str(row["código item sped"]).strip()
+        cod_item = re.sub(r"[^\d]", "", raw_cod_item).zfill(18)
         icms_proprio = row.get("valor icms nota fiscal", 0)
         icms_st = 0  # sempre zero
         frete = row.get("valor do frete", 0)
@@ -427,49 +429,88 @@ def gerar_g140(df_utilizados, arquivos_sped):
     print(f"[INFO] G140: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
     return registros
 
-def gerar_bloco_g_completo(registros_g110, registros_g125, registros_g130, registros_g140, registros_g126):
-    """
-    Combina todos os registros do bloco G na ordem correta:
-    G001, G110, (G125 + G130 + G140), G126..., G990
-    """
+def gerar_bloco_g_completo(
+    registros_g110,
+    registros_g125,
+    registros_g130,
+    registros_g140,
+    registros_g126
+):
     bloco = []
-    
-    # 1. Cabeçalho
+
+    # 1. Início do bloco G
     bloco.append("|G001|0|")
-    
-    # 2. G110
-    bloco.append(registros_g110.strip())
+    bloco.append(registros_g110)
 
-    # 3. G125 + G130 + G140
-    i_g130 = 0
-    i_g140 = 0
-    total_g125 = len(registros_g125)
+    # 2. Agrupar G140 por código item (permitir múltiplos)
+    g140_por_item = defaultdict(list)
+    for g140 in registros_g140:
+        partes = g140.split("|")
+        if len(partes) > 3:
+            cod_item = partes[3].strip()
+            g140_por_item[cod_item].append(g140)
 
-    while i_g130 < len(registros_g130) and i_g140 < len(registros_g140):
-        linha = registros_g125[i_g130]
+    # Trackers
+    contador_ocorrencia_item = defaultdict(int)
+    g130_usados = set()
+    g140_usados = set()
+    idx_g130 = 0
+
+    i = 0
+    while i < len(registros_g125):
+        linha = registros_g125[i]
         bloco.append(linha)
 
-        # Verifica se é tipo "SI", então gera também a linha "BA"
-        if "|SI|" in linha:
-            i_g130 += 1
-            bloco.append(registros_g125[i_g130])  # BA
-            i_g130 += 1
-        else:
-            i_g130 += 1
+        partes = linha.split("|")
+        if len(partes) < 5:
+            i += 1
+            continue
 
-        # G130 e G140 relacionados
-        if i_g130 // 2 <= len(registros_g130):
-            bloco.append(registros_g130[i_g140])
-            bloco.append(registros_g140[i_g140])
-            i_g140 += 1
+        cod_item = partes[2].strip()
+        tipo_mov = partes[4].strip()
 
-    # 4. G126 - vem somente ao final
+        # Se for SI, incluir a próxima linha BA
+        if tipo_mov == "SI" and (i + 1 < len(registros_g125)) and "|BA|" in registros_g125[i + 1]:
+            i += 1
+            bloco.append(registros_g125[i])
+
+        # G130 - usar por ordem (sem vínculo com código item)
+        if idx_g130 < len(registros_g130):
+            g130 = registros_g130[idx_g130]
+            bloco.append(g130)
+            g130_usados.add(g130)
+            idx_g130 += 1
+
+        # G140 - por código item, permitir reutilização por múltiplas ocorrências
+        ocorrencia = contador_ocorrencia_item[cod_item]
+        g140_lista = g140_por_item.get(cod_item, [])
+
+        if ocorrencia < len(g140_lista):
+            g140 = g140_lista[ocorrencia]
+            bloco.append(g140)
+            g140_usados.add(g140)
+            contador_ocorrencia_item[cod_item] += 1
+
+        i += 1
+
+    # 3. G126 (sempre após todos os G125/G130/G140)
     bloco.extend(registros_g126)
 
-    # 5. Rodapé - G990
-    total_linhas = len(bloco) + 1  # +1 por causa do próprio G990
-    if len(registros_g130) != len(registros_g140):
-        print("[AVISO] Quantidade de G130 e G140 não bate.")
-    bloco.append(f"|G990|{total_linhas}|")
+    # 4. Adicionar o último G130 e G140, se ainda não usados
+    if registros_g130:
+        ultimo_g130 = registros_g130[-1]
+        if ultimo_g130 not in g130_usados:
+            bloco.append(ultimo_g130)
 
+    if registros_g140:
+        ultimo_g140 = registros_g140[-1]
+        if ultimo_g140 not in g140_usados:
+            bloco.append(ultimo_g140)
+
+    # 5. Rodapé G990
+    bloco.append(f"|G990|{len(bloco) + 1}|")
+    print("Total G125:", sum(1 for l in bloco if l.startswith("|G125|")))
+    print("Total G130:", sum(1 for l in bloco if l.startswith("|G130|")))
+    print("Total G140:", sum(1 for l in bloco if l.startswith("|G140|")))
+    print("Total G126:", sum(1 for l in bloco if l.startswith("|G126|")))
     return bloco
