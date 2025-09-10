@@ -2,7 +2,7 @@ from parser.sped_parser import selecionar_pasta_speds, extrair_c100_dados, filtr
 from parser.carrega_excel import carregar_planilhas_auxiliares
 import os
 from gerador.bloco_g import gerar_g110, gerar_g125, gerar_g126, gerar_g130, gerar_g140, gerar_bloco_g_completo
-
+from gerador.outros_blocos import gerar_0200
 def main():
     print("Automação CIAP - Iniciando...\n")
 
@@ -28,6 +28,9 @@ def main():
     registros_g126=registros_g126
 )
     for linha in bloco_g:
+        print(linha)
+    registros_0200 = gerar_0200(linhas_utilizadas, arquivos_sped)
+    for linha in registros_0200:
         print(linha)
 if __name__ == "__main__":
     main()

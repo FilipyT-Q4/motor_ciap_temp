@@ -1,7 +1,7 @@
 import os
 import tkinter as tk
 from tkinter import filedialog
-
+import re
 
 def selecionar_pasta_speds():
     root = tk.Tk()
@@ -110,6 +110,46 @@ def extrair_c170_dados(arquivos_sped):
                     print(f"[ERRO] Ignorando linha C170 inválida: {e}")
     print(f"[INFO] Total de chaves extraídas do C170: {len(c170_dict)}")
     return c170_dict
+
+def extrair_0200_dados(arquivos_sped):
+    """
+    Extrai os registros 0200 dos arquivos SPED e retorna um dicionário estruturado por COD_ITEM.
+    """
+    registros_0200 = {}
+    for caminho in arquivos_sped:
+        try:
+            with open(caminho, 'r', encoding='latin1') as linhas:
+
+                for linha in linhas:
+                    if not linha.startswith("|0200|"):
+                        continue
+
+                    partes = linha.strip().split("|")
+                # Verifica se tem campos suficientes (13 esperados)
+                    if len(partes) < 14:
+                        print(f"[AVISO] Registro 0200 incompleto em {caminho}: {linha}")
+                        continue
+
+                    cod_item_raw = partes[2].strip()
+                    cod_item = re.sub(r"[^\d]", "", cod_item_raw).zfill(18)
+
+                    registros_0200[cod_item] = {
+                        "descricao_item": partes[3].strip(),
+                        "codigo_barra": partes[4].strip(),
+                        "unidade_inventario": partes[6].strip(),
+                        "cod_ncm": partes[8].strip(),
+                        "ex_ipi": partes[9].strip(),
+                        "cod_gen": partes[10].strip(),
+                        "cod_lst": partes[11].strip(),
+                        "aliq_icms": partes[12].strip(),
+                        "cest": partes[13].strip()
+                    }
+        except Exception as e:
+            print(f"[ERRO] Falha ao abrir {caminho}: {e}")
+
+        print(f"[INFO] Total de registros 0200 extraídos: {len(registros_0200)}")
+        return registros_0200
+
 
 def filtrar_arquivos_relevantes(arquivos_sped, lista_meses_ano):
     arquivos_filtrados = []
