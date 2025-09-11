@@ -23,9 +23,7 @@ def normalizar_chave(chave_str):
     else:
         print(f"[ERRO] Chave com {len(apenas_digitos)} dígitos após limpeza: {chave_str!r}")
         return None
-
-
-    
+        
 def format_valor(valor):
     """
     Converte valores mal formatados como '248,578,14', '5.178.71', etc.
@@ -208,7 +206,7 @@ def gerar_g125(df_ciap, mes, ano):
 
     for _, row in ativados.iterrows():
         raw_cod_item = str(row["código item sped"]).strip()
-        cod_item = re.sub(r"[^\d]", "", raw_cod_item).zfill(18)
+        cod_item = str(raw_cod_item).zfill(18)
         icms_proprio = row.get("valor icms nota fiscal", 0)
         icms_st = 0  # sempre zero
         frete = row.get("valor do frete", 0)
@@ -299,7 +297,6 @@ def gerar_g130(df_utilizados, arquivos_sped):
     Gera os registros G130 com base nas notas utilizadas no G125 e nos arquivos SPED.
     """
     registros = []
-
     for idx, linha in df_utilizados.iterrows():
         chave_bruta = linha.get("chave xml", "")
         chave = normalizar_chave(chave_bruta)
@@ -367,7 +364,7 @@ def gerar_g140(df_utilizados, arquivos_sped):
     Gera os registros G140 com base nos itens utilizados no G125 e dados dos arquivos SPED.
     """
     registros = []
-
+    df_utilizados = df_utilizados.copy()
     for idx, linha in df_utilizados.iterrows():
         chave = normalizar_chave(linha.get("chave xml", ""))
 
@@ -442,19 +439,11 @@ def gerar_bloco_g_completo(
     bloco.append("|G001|0|")
     bloco.append(registros_g110)
 
-    # 2. Agrupar G140 por código item (permitir múltiplos)
-    g140_por_item = defaultdict(list)
-    for g140 in registros_g140:
-        partes = g140.split("|")
-        if len(partes) > 3:
-            cod_item = partes[3].strip()
-            g140_por_item[cod_item].append(g140)
-
     # Trackers
-    contador_ocorrencia_item = defaultdict(int)
     g130_usados = set()
     g140_usados = set()
     idx_g130 = 0
+    idx_g140 = 0
 
     i = 0
     while i < len(registros_g125):
@@ -466,7 +455,6 @@ def gerar_bloco_g_completo(
             i += 1
             continue
 
-        cod_item = partes[2].strip()
         tipo_mov = partes[4].strip()
 
         # Se for SI, incluir a próxima linha BA
@@ -474,29 +462,26 @@ def gerar_bloco_g_completo(
             i += 1
             bloco.append(registros_g125[i])
 
-        # G130 - usar por ordem (sem vínculo com código item)
+        # G130 - usar por ordem
         if idx_g130 < len(registros_g130):
             g130 = registros_g130[idx_g130]
             bloco.append(g130)
             g130_usados.add(g130)
             idx_g130 += 1
 
-        # G140 - por código item, permitir reutilização por múltiplas ocorrências
-        ocorrencia = contador_ocorrencia_item[cod_item]
-        g140_lista = g140_por_item.get(cod_item, [])
-
-        if ocorrencia < len(g140_lista):
-            g140 = g140_lista[ocorrencia]
+        # G140 - usar por ordem (assim como G130)
+        if idx_g140 < len(registros_g140):
+            g140 = registros_g140[idx_g140]
             bloco.append(g140)
             g140_usados.add(g140)
-            contador_ocorrencia_item[cod_item] += 1
+            idx_g140 += 1
 
         i += 1
 
-    # 3. G126 (sempre após todos os G125/G130/G140)
+    # 2. G126 (sempre após todos os G125/G130/G140)
     bloco.extend(registros_g126)
 
-    # 4. Adicionar o último G130 e G140, se ainda não usados
+    # 3. Adicionar último G130 e G140 se não foram usados
     if registros_g130:
         ultimo_g130 = registros_g130[-1]
         if ultimo_g130 not in g130_usados:
@@ -507,7 +492,7 @@ def gerar_bloco_g_completo(
         if ultimo_g140 not in g140_usados:
             bloco.append(ultimo_g140)
 
-    # 5. Rodapé G990
+    # 4. Rodapé G990
     bloco.append(f"|G990|{len(bloco) + 1}|")
     print("Total G125:", sum(1 for l in bloco if l.startswith("|G125|")))
     print("Total G130:", sum(1 for l in bloco if l.startswith("|G130|")))

@@ -149,7 +149,42 @@ def extrair_0200_dados(arquivos_sped):
 
         print(f"[INFO] Total de registros 0200 extraídos: {len(registros_0200)}")
         return registros_0200
+def extrair_0150_dados(arquivos_sped):
+    """
+    Extrai os dados dos registros 0150 dos arquivos sped e retorna um dicionario com as informações pertinentes estruturado por codigo participante
+    """
+    registros_0150 = {}
+    for arquivo in arquivos_sped:
+        try:
+            with open(arquivo, 'r', encoding='latin1') as f:
+                for linha in f:
+                    if linha.startswith("|0150|"):
+                        partes = linha.strip().split("|")
 
+                        # Segurança para evitar erro de índice
+                        if len(partes) < 14:
+                            continue
+
+                        cod_part = partes[2].strip()
+                        registros_0150[cod_part] = {
+                            "nome": partes[3].strip(),
+                            "cod_pais": partes[4].strip(),
+                            "cnpj": partes[5].strip(),
+                            "cpf": partes[6].strip(),
+                            "ie": partes[7].strip(),
+                            "cod_mun": partes[8].strip(),
+                            "suframa": partes[9].strip(),
+                            "endereco": partes[10].strip(),
+                            "numero": partes[11].strip(),
+                            "complemento": partes[12].strip(),
+                            "bairro": partes[13].strip()
+                        }
+
+        except Exception as e:
+            print(f"[ERRO] Falha ao ler o arquivo {arquivo}: {e}")
+
+    print(f"[INFO] Total de participantes extraídos do 0150: {len(registros_0150)}")
+    return registros_0150
 
 def filtrar_arquivos_relevantes(arquivos_sped, lista_meses_ano):
     arquivos_filtrados = []
