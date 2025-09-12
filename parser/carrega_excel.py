@@ -86,3 +86,4 @@ def formatar_dtlçto_padrao(df, coluna="dtlçto", nova_coluna="dt_padrao"):
 
 
 
+

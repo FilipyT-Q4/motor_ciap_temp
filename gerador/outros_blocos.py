@@ -1,10 +1,11 @@
-from parser.sped_parser import extrair_0200_dados, extrair_0150_dados
+from parser.sped_parser import extrair_0200_dados, extrair_0150_dados, extrair_0500_dados
 from parser.sped_parser import filtrar_arquivos_relevantes
 import re
 import pandas as pd
 from gerador.bloco_g import parse_data_brasileira, format_valor
 from collections import defaultdict
-
+from datetime import datetime
+from dateutil.relativedelta import relativedelta
 def limpar_valor(v):
     if str(v).strip() in ["0", "0,0", "0.0", "0,00", "0.00", "nan", "None"]:
         return ""
@@ -225,7 +226,6 @@ def gerar_0190(df_0190, registros_g140):
         partes = linha.strip().split("|")
         if len(partes) > 5:
             unidade = partes[5].strip().upper()
-            print(unidade)
             if not unidade:
                 continue
 
@@ -244,3 +244,61 @@ def gerar_0190(df_0190, registros_g140):
     print(f"[INFO] Total de registros G140 processados: {len(registros_g140)}")
     print(f"[INFO] Total de registros 0190 gerados (sem duplicatas): {len(registros_0190)}")
     return registros_0190
+
+def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
+    """
+    Gera os registros 0500 com base no df_ciap ou SPED do mês anterior, conforme presença de G126.
+
+    Parâmetros:
+        df_ciap: DataFrame da 'Base dados CIAP'.
+        arquivos_sped: Lista de arquivos SPED.
+        registros_g126: Lista com os registros G126.
+        mes_atual, ano_atual: Inteiros com o mês e ano do período atual do SPED sendo gerado.
+        extrair_0500_sped: Função que extrai os dados 0500 dos arquivos SPED.
+
+    Retorna:
+        Lista com os registros 0500 formatados.
+    """
+    registros = []
+
+    colunas_necessarias = ["dt_inc", "cod_ nat_cc", "ind_cta", "nível", "cod_cta", "nome_cta"]
+
+    # CASO 1 – Itens novos => gerar com base no df_ciap
+    if registros_g126:
+        print("[INFO] G126 encontrado: gerando 0500 com base no df_ciap.")
+        for col in colunas_necessarias:
+            if col not in df_ciap.columns:
+                raise ValueError(f"Coluna obrigatória '{col}' ausente no df_ciap.")
+
+        df_limpo = df_ciap[colunas_necessarias].drop_duplicates()
+
+        for _, row in df_limpo.iterrows():
+            try:
+                dt_inclusao = pd.to_datetime(row["dt_inc"]).strftime("%d%m%Y")
+            except Exception:
+                dt_inclusao = str(row["dt_inc"]).strip()
+
+            linha = (
+                f"|0500|{dt_inclusao}|01|"
+                f"{str(row['cod_ nat_cc']).strip()}|"
+                f"{str(row['ind_cta']).strip()}|"
+                f"{str(row['nível']).strip()}|"
+                f"{str(row['cod_cta']).strip()}|"
+                f"{str(row['nome_cta']).strip()}|"
+            )
+            registros.append(linha)
+
+        print(f"[INFO] Total de registros 0500 gerados com base no df_ciap: {len(registros)}")
+        return registros
+
+    # CASO 2 – Sem G126 => buscar dados no SPED do mês anterior
+    print("[INFO] G126 não encontrado: tentando extrair 0500 do SPED do mês anterior.")
+
+    data_referencia = datetime(ano_atual, mes_atual, 1) - relativedelta(months=1)
+    mes_anterior, ano_anterior = data_referencia.month, data_referencia.year
+
+    arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes_anterior, ano_anterior)])
+    if not arquivos_filtrados:
+        print(f"[AVISO] Nenhum SPED localizado para {mes_anterior:02d}/{ano_anterior}. 0500 não gerado.")
+        return []
+

@@ -186,6 +186,47 @@ def extrair_0150_dados(arquivos_sped):
     print(f"[INFO] Total de participantes extraídos do 0150: {len(registros_0150)}")
     return registros_0150
 
+def extrair_0500_dados(arquivos_sped):
+    """
+    Extrai os registros 0500 dos arquivos SPED informados e organiza por código da conta.
+
+    Parâmetros:
+        arquivos_sped: Lista de caminhos para os arquivos SPED.
+
+    Retorna:
+        Dicionário: { cod_cta: linha_0500_completa }
+    """
+    dados_0500 = {}
+    padrao_0500 = re.compile(r"\|0500\|(\d{8})\|(.?)\|(.?)\|(.+?)\|(.+?)\|(.+?)\|")
+
+    for arquivo in arquivos_sped:
+        try:
+            with open(arquivo, "r", encoding="latin1") as f:
+                for linha in f:
+                    if linha.startswith("|0500|"):
+                        match = padrao_0500.match(linha.strip())
+                        if match:
+                            (
+                                data,
+                                tipo_conta,
+                                indicador_cta,
+                                nivel_cta,
+                                cod_cta,
+                                nome_cta
+                            ) = match.groups()[0:6]
+
+                            linha_formatada = f"|0500|{data}|{tipo_conta}|{indicador_cta}|{nivel_cta}|{cod_cta}|{nome_cta}|"
+
+                            # Garantir unicidade por código de conta
+                            if cod_cta not in dados_0500:
+                                dados_0500[cod_cta] = linha_formatada
+        except Exception as e:
+            print(f"[ERRO] Falha ao ler {arquivo}: {e}")
+
+    print(f"[INFO] Total de registros 0500 extraídos: {len(dados_0500)}")
+    return dados_0500
+
+
 def filtrar_arquivos_relevantes(arquivos_sped, lista_meses_ano):
     arquivos_filtrados = []
 
