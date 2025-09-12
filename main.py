@@ -2,7 +2,7 @@ from parser.sped_parser import selecionar_pasta_speds
 from parser.carrega_excel import carregar_planilhas_auxiliares
 import os
 from gerador.bloco_g import gerar_g110, gerar_g125, gerar_g126, gerar_g130, gerar_g140, gerar_bloco_g_completo
-from gerador.outros_blocos import gerar_0200, gerar_0300_0305, gerar_0150
+from gerador.outros_blocos import gerar_0200, gerar_0300_0305, gerar_0150, gerar_0190
 def main():
     print("Automação CIAP - Iniciando...\n")
 
@@ -14,6 +14,7 @@ def main():
     
     df_ciap = planilhas["ciap"]
     df_fator = planilhas["fator"]
+    df_0190 = planilhas["reg_0190"]
     # Etapa 3: Passar para os módulos de geração de blocos (Bloco G etc.)
     registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=7, ano=2025)
     registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, mes=7, ano=2025)
@@ -29,15 +30,18 @@ def main():
 )
     for linha in bloco_g:
         print(linha)
-    registros_0200 = gerar_0200(linhas_utilizadas, arquivos_sped)
+    #registros_0200 = gerar_0200(linhas_utilizadas, arquivos_sped)
     #for linha in registros_0200:
         #print(linha)
-    registros_0300_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap)
+    #registros_0300_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap)
     #for linha in registros_0300_0305:
         #print(linha)
-    registros_0150 = gerar_0150(registros_g130, arquivos_sped)
-    for linha in registros_0150:
+    #registros_0150 = gerar_0150(registros_g130, arquivos_sped)
+    #for linha in registros_0150:
+        #print(linha)
+    registros_0190 = gerar_0190(df_0190, registros_g140)
+    for linha in registros_0190:
         print(linha)
-        
+
 if __name__ == "__main__":
     main()

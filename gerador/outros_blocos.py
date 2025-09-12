@@ -207,3 +207,40 @@ def gerar_0150(registros_g130, arquivos_sped):
 
     return registros_0150
 
+def gerar_0190(df_0190, registros_g140):
+    """
+    Gera os registros 0190 com base nas unidades extraídas dos registros G140
+    e descrições obtidas do DataFrame df_0190. Permite repetições e remove duplicatas no final.
+
+    Parâmetros:
+        df_0190: DataFrame com colunas ['unidade', 'descrição'] (banco fixo).
+        registros_g140: Lista de strings com os registros G140.
+
+    Retorna:
+        Lista de strings únicas no padrão |0190|Unidade|Descrição|
+    """
+    linhas_0190 = []
+
+    for idx, linha in enumerate(registros_g140):
+        partes = linha.strip().split("|")
+        if len(partes) > 5:
+            unidade = partes[5].strip().upper()
+            print(unidade)
+            if not unidade:
+                continue
+
+            linha_desc = df_0190[df_0190["unidade"] == unidade]
+
+            if linha_desc.empty:
+                print(f"[AVISO] Unidade '{unidade}' não encontrada na base 0190.")
+                continue
+
+            descricao = str(linha_desc.iloc[0]["descrição"]).strip()
+            registro = f"|0190|{unidade}|{descricao}|"
+            linhas_0190.append(registro)
+
+    # Remover duplicações exatas de linhas
+    registros_0190 = list(dict.fromkeys(linhas_0190))  # preserva ordem
+    print(f"[INFO] Total de registros G140 processados: {len(registros_g140)}")
+    print(f"[INFO] Total de registros 0190 gerados (sem duplicatas): {len(registros_0190)}")
+    return registros_0190

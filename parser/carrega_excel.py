@@ -34,7 +34,7 @@ def selecionar_e_carregar_arquivo_excel(titulo, header):
 def carregar_planilhas_auxiliares():
     df_ciap = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados CIAP", header = 5)
     df_fator = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Fator CIAP", header = 0)
-    df_0190 = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados Reg 0190", header = 1)
+    df_0190 = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados Reg 0190", header = 2)
 
     return {
         "ciap": df_ciap,
@@ -85,8 +85,4 @@ def formatar_dtlçto_padrao(df, coluna="dtlçto", nova_coluna="dt_padrao"):
     return df
 
 
-#planilhas = carregar_planilhas_auxiliares()
-#df_ciap = planilhas["ciap"]
-
-#print(df_ciap['chave xml'])
 
