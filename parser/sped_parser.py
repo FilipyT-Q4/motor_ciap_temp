@@ -227,6 +227,39 @@ def extrair_0500_dados(arquivos_sped):
     return dados_0500
 
 
+def extrair_0600_dados(arquivos_sped):
+    """
+    Extrai os registros 0600 dos arquivos SPED informados e organiza por código do centro de custo.
+
+    Parâmetros:
+        arquivos_sped: Lista de caminhos para os arquivos SPED.
+
+    Retorna:
+        Dicionário: { cod_cccus: linha_0600_completa }
+    """
+    dados_0600 = {}
+    padrao_0600 = re.compile(r"\|0600\|(\d{8})\|(.+?)\|(.+?)\|")
+
+    for arquivo in arquivos_sped:
+        try:
+            with open(arquivo, "r", encoding="latin1") as f:
+                for linha in f:
+                    if linha.startswith("|0600|"):
+                        match = padrao_0600.match(linha.strip())
+                        if match:
+                            data, cod_cccus, nome_cccus = match.groups()
+                            linha_formatada = f"|0600|{data}|{cod_cccus}|{nome_cccus}|"
+
+                            if cod_cccus not in dados_0600:
+                                dados_0600[cod_cccus] = linha_formatada
+        except Exception as e:
+            print(f"[ERRO] Falha ao ler {arquivo}: {e}")
+
+    print(f"[INFO] Total de registros 0600 extraídos: {len(dados_0600)}")
+    return dados_0600
+
+
+
 def filtrar_arquivos_relevantes(arquivos_sped, lista_meses_ano):
     arquivos_filtrados = []
 
