@@ -207,3 +207,5 @@ def filtrar_arquivos_relevantes(arquivos_sped, lista_meses_ano):
         print("  -", os.path.basename(f))
     return arquivos_filtrados
 
+pasta_speds, arquivos_sped = selecionar_pasta_speds()
+

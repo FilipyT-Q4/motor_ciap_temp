@@ -49,7 +49,7 @@ def gerar_0200(df_utilizados, arquivos_sped):
 
         info = registros_0200_dict[cod_item]
         unidade = info.get('unidade_inventario', '')
-        if unidade in ["PE#", "PÇ", "PEÇ"]:
+        if unidade in ["PE#", "PÇ"]:
                     unidade = "PEC"
         cest = info.get('cest', '')
         linha_0200 = (
@@ -121,58 +121,64 @@ def gerar_0300_0305(df_utilizadas, df_ciap):
 
 def gerar_0150(registros_g130, arquivos_sped):
     """
-    Gera os registros 0150 com base nos códigos de participantes presentes nos registros G130
-    e nos dados extraídos dos arquivos SPED, filtrados por mês/ano da data de lançamento.
-
-    Parâmetros:
-        registros_g130: Lista de strings com os registros G130.
-        arquivos_sped: Lista de caminhos para os arquivos SPED.
-
-    Retorna:
-        Lista de strings com os registros 0150 formatados.
+    Gera os registros 0150 com base nos códigos de participantes presentes nos registros G130,
+    consultando os dados nos arquivos SPED relevantes por mês e ano de cada documento.
     """
+
     registros_0150 = []
     participantes_processados = set()
     participantes_por_data = defaultdict(set)
+    total_g130 = len(registros_g130)
 
-    # 1. Agrupar participantes por data de lançamento (mes/ano)
+    print(f"\n[INFO] Total de registros G130 recebidos: {total_g130}")
+
+    # 1. Agrupar participantes por (mês, ano)
     for idx, linha in enumerate(registros_g130):
         partes = linha.strip().split("|")
         if len(partes) < 9:
+            print(f"[AVISO] G130[{idx}]: linha malformada: '{linha}'")
             continue
 
-        cod_participante = partes[2].strip()
+        cod_part = partes[3].strip()
         data_lancamento = partes[8].strip()
 
-        if not cod_participante or not data_lancamento:
+        if not cod_part or not data_lancamento:
+            print(f"[AVISO] G130[{idx}]: Código participante ou data ausente.")
             continue
 
         try:
             data_dt = parse_data_brasileira(data_lancamento)
-            chave = (data_dt.month, data_dt.year)
-            participantes_por_data[chave].add(cod_participante)
+            chave_data = (data_dt.month, data_dt.year)
+            participantes_por_data[chave_data].add(cod_part)
         except Exception as e:
-            print(f"[ERRO] Linha G130 {idx}: Erro ao interpretar data '{data_lancamento}': {e}")
+            print(f"[ERRO] G130[{idx}]: Falha ao interpretar data '{data_lancamento}': {e}")
             continue
 
-    # 2. Processar por mês/ano e gerar registros
-    for (mes, ano), participantes in participantes_por_data.items():
+    print(f"[INFO] Total de combinações distintas de (mês, ano): {len(participantes_por_data)}")
+
+    total_encontrados = 0
+    total_nao_encontrados = 0
+
+    # 2. Para cada grupo (mês, ano), buscar os participantes no SPED correspondente
+    for (mes, ano), participantes_mes in participantes_por_data.items():
         arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes, ano)])
         if not arquivos_filtrados:
             print(f"[AVISO] Nenhum SPED encontrado para {mes:02d}/{ano}.")
             continue
 
         dados_0150 = extrair_0150_dados(arquivos_filtrados)
+        print(f"[INFO] Participantes a buscar em {mes:02d}/{ano}: {len(participantes_mes)}")
 
-        for cod_part in participantes:
+        for cod_part in participantes_mes:
             if cod_part in participantes_processados:
-                continue  # evita duplicata entre meses
-
-            if cod_part not in dados_0150:
-                print(f"[AVISO] Participante {cod_part} não encontrado em {mes:02d}/{ano}.")
                 continue
 
-            dados = dados_0150[cod_part]
+            dados = dados_0150.get(cod_part)
+            if not dados:
+                print(f"[FALHA] Participante '{cod_part}' não encontrado no SPED {mes:02d}/{ano}")
+                total_nao_encontrados += 1
+                continue
+
             linha_0150 = (
                 f"|0150|{cod_part}|"
                 f"{dados.get('nome', '')}|"
@@ -187,8 +193,17 @@ def gerar_0150(registros_g130, arquivos_sped):
                 f"{dados.get('complemento', '')}|"
                 f"{dados.get('bairro', '')}|"
             )
+
             registros_0150.append(linha_0150)
             participantes_processados.add(cod_part)
+            total_encontrados += 1
 
-    print(f"[INFO] Total de registros 0150 gerados: {len(registros_0150)}")
+    print(f"\n===== RESUMO GERAÇÃO 0150 =====")
+    print(f"[✓] Participantes únicos no G130: {len(set([linha.split('|')[3] for linha in registros_g130 if len(linha.split('|')) > 3]))}")
+    print(f"[✓] Total 0150 gerados: {total_encontrados}")
+    print(f"[✗] Participantes não encontrados: {total_nao_encontrados}")
+    print(f"[✓] Participantes com sucesso: {len(participantes_processados)}")
+    print(f"[✓] Total final de linhas 0150: {len(registros_0150)}\n")
+
     return registros_0150
+

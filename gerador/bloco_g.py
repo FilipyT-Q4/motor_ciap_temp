@@ -410,7 +410,7 @@ def gerar_g140(df_utilizados, arquivos_sped):
                 numero_item = c170.get("numero_item", "").zfill(3)
                 quantidade = str(c170.get('quantidade', 0))
                 unidade = c170.get("unidade", "").strip().upper()
-                if unidade in ["PEÇ", "PE#", "PÇ"]:
+                if unidade in ["PE#", "PÇ"]:
                     unidade = "PEC"
 
                 linha_g140 = (
