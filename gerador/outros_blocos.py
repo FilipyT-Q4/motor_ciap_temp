@@ -355,3 +355,77 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
     if not arquivos_filtrados:
         print(f"[AVISO] Nenhum SPED localizado para {mes_anterior:02d}/{ano_anterior}. 0600 não gerado.")
         return []
+    
+
+def gerar_9900(
+    bloco_g,
+    registros_0200,
+    registros_0300_0305,
+    registros_0150,
+    registros_0190,
+    registros_0500,
+    registros_0600,
+    arquivos_sped,
+    mes,
+    ano
+):
+    """
+    Gera os registros 9900 contabilizando todos os registros dos arquivos SPED e os registros gerados manualmente.
+    """
+
+    contador_registros = defaultdict(int)
+
+    # 1. Filtrar apenas o SPED do mês/ano vigente
+    arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes, ano)])
+    if not arquivos_filtrados:
+        print(f"[AVISO] Nenhum SPED encontrado para {mes:02d}/{ano}. Apenas registros gerados manualmente serão considerados.")
+
+    # 2. Contar os registros existentes no SPED do mês/ano
+    for arquivo in arquivos_filtrados:
+        try:
+            with open(arquivo, "r", encoding="latin1") as f:
+                for linha in f:
+                    if linha.startswith("|"):
+                        partes = linha.strip().split("|")
+                        if len(partes) > 1:
+                            reg = partes[1]
+                            contador_registros[reg] += 1
+        except Exception as e:
+            print(f"[ERRO] Ao ler arquivo SPED '{arquivo}': {e}")
+
+    # 3. Contar os registros gerados manualmente
+    def contar(lista_registros):
+        for linha in lista_registros:
+            partes = linha.strip().split("|")
+            if len(partes) > 1:
+                reg = partes[1]
+                contador_registros[reg] += 1
+
+    contar(bloco_g)
+    contar(registros_0200)
+    contar(registros_0300_0305)
+    contar(registros_0150)
+    contar(registros_0190)
+    contar(registros_0500)
+    contar(registros_0600)
+
+    # 4. Gerar registros 9900 individuais
+    registros_9900 = []
+    for reg, qtd in sorted(contador_registros.items()):
+        registros_9900.append(f"|9900|{reg}|{qtd}|")
+
+    # 5. Adicionar o próprio 9900, depois 9990 e 9999
+    total_9900 = len(registros_9900) + 3  # linha do 9900 + 9990 + 9999
+    registros_9900.append(f"|9900|9900|{total_9900}|")
+
+    total_registros = len(registros_9900) + 1  # +1 do 9999
+    registros_9900.append(f"|9990|{total_registros}|")
+    registros_9900.append(f"|9999|1|")
+
+    print(f"\n===== RESUMO GERAÇÃO 9900 =====")
+    print(f"[✓] SPED analisado: {mes:02d}/{ano}")
+    print(f"[✓] Tipos de registros encontrados: {len(registros_9900) - 2}")
+    print(f"[✓] Total de registros no bloco 9900: {len(registros_9900)}")
+    print(f"[✓] Total final incluindo 9999: {total_registros + 1}")
+
+    return registros_9900
