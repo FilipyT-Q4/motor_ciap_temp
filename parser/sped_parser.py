@@ -1,6 +1,6 @@
 import os
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, simpledialog
 import re
 
 def selecionar_pasta_speds():
@@ -21,6 +21,51 @@ def selecionar_pasta_speds():
     print(f"{len(arquivos)} arquivos SPED encontrados.")
     return pasta_speds, arquivos
 
+def selecionar_arquivo_base_sped(pasta_speds):
+    """
+    Permite o usuário selecionar um dos arquivos .txt da pasta SPED como base.
+    Extrai mês e ano de apuração a partir do conteúdo do arquivo escolhido.
+    """
+
+    # 1. Listar os arquivos .txt da pasta
+    arquivos = [f for f in os.listdir(pasta_speds) if f.endswith(".txt")]
+    if not arquivos:
+        print("[ERRO] Nenhum arquivo .txt encontrado na pasta SPED selecionada.")
+        return None, None, None
+
+    # 2. Janela para o usuário escolher qual arquivo SPED usar como base
+    root = tk.Tk()
+    root.withdraw()
+    arquivo_escolhido = filedialog.askopenfilename(
+        title="Selecione o arquivo SPED base (do mês atual)",
+        initialdir=pasta_speds,
+        filetypes=[("Arquivos SPED", "*.txt")]
+    )
+
+    if not arquivo_escolhido:
+        print("[ERRO] Nenhum arquivo selecionado.")
+        return None, None, None
+
+    # 3. Tentar extrair mês e ano de apuração do conteúdo do SPED
+    try:
+        with open(arquivo_escolhido, "r", encoding="ISO-8859-1") as f:
+            for linha in f:
+                if linha.startswith("|0000|"):
+                    partes = linha.strip().split("|")
+                    if len(partes) >= 7:
+                        data_ini = partes[4].strip()
+                        match = re.match(r"(\d{2})(\d{2})(\d{4})", data_ini)
+                        if match:
+                            dia, mes, ano = match.groups()
+                            print(f"[✓] Mês e ano extraídos do arquivo base: {mes}/{ano}")
+                            return arquivo_escolhido, int(mes), int(ano)
+                    break  # encontramos o 0000, não precisa continuar
+    except Exception as e:
+        print(f"[ERRO] Falha ao ler o arquivo base: {e}")
+        return None, None, None
+
+    print("[ERRO] Registro |0000| com data não encontrado no arquivo base.")
+    return None, None, None
 
 def extrair_c100_dados(arquivos_sped):
     """
