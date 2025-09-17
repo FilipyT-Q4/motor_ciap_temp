@@ -287,41 +287,64 @@ def gerar_0150_completa(registros_g130, arquivos_sped):
 
     return registros_0150
 
-def gerar_0190(df_0190, registros_g140):
+def gerar_0190(df_0190, registros_g140, arquivo_base):
     """
     Gera os registros 0190 com base nas unidades extraídas dos registros G140
-    e descrições obtidas do DataFrame df_0190. Permite repetições e remove duplicatas no final.
+    e descrições obtidas do DataFrame df_0190. Evita repetir unidades já existentes
+    no arquivo SPED base.
 
     Parâmetros:
         df_0190: DataFrame com colunas ['unidade', 'descrição'] (banco fixo).
         registros_g140: Lista de strings com os registros G140.
+        arquivo_base: Caminho para o arquivo SPED base.
 
     Retorna:
-        Lista de strings únicas no padrão |0190|Unidade|Descrição|
+        Lista de strings no padrão |0190|Unidade|Descrição| (sem duplicatas).
     """
-    linhas_0190 = []
+    unidades_g140 = set()
+    registros_0190 = []
 
+    # 1. Extrair unidades do G140
     for idx, linha in enumerate(registros_g140):
         partes = linha.strip().split("|")
         if len(partes) > 5:
             unidade = partes[5].strip().upper()
-            if not unidade:
-                continue
+            if unidade:
+                unidades_g140.add(unidade)
 
-            linha_desc = df_0190[df_0190["unidade"] == unidade]
+    # 2. Ler unidades já presentes no arquivo base
+    unidades_existentes = set()
+    try:
+        with open(arquivo_base, "r", encoding="ISO-8859-1") as f:
+            for linha in f:
+                if linha.startswith("|0190|"):
+                    partes = linha.strip().split("|")
+                    if len(partes) >= 3:
+                        unidade_existente = partes[2].strip().upper()
+                        unidades_existentes.add(unidade_existente)
+                        registros_0190.append(linha.strip())  # manter os originais
+    except FileNotFoundError:
+        print(f"[ERRO] Arquivo base '{arquivo_base}' não encontrado.")
+        return []
 
-            if linha_desc.empty:
-                print(f"[AVISO] Unidade '{unidade}' não encontrada na base 0190.")
-                continue
+    # 3. Gerar novos 0190 para as unidades do G140 que ainda não estão no arquivo
+    novas_unidades = unidades_g140 - unidades_existentes
 
-            descricao = str(linha_desc.iloc[0]["descrição"]).strip()
-            registro = f"|0190|{unidade}|{descricao}|"
-            linhas_0190.append(registro)
+    for unidade in sorted(novas_unidades):
+        linha_desc = df_0190[df_0190["unidade"].str.upper() == unidade]
+        if linha_desc.empty:
+            print(f"[AVISO] Unidade '{unidade}' não encontrada na base 0190.")
+            continue
 
-    # Remover duplicações exatas de linhas
-    registros_0190 = list(dict.fromkeys(linhas_0190))  # preserva ordem
-    print(f"[INFO] Total de registros G140 processados: {len(registros_g140)}")
-    print(f"[INFO] Total de registros 0190 gerados (sem duplicatas): {len(registros_0190)}")
+        descricao = str(linha_desc.iloc[0]["descrição"]).strip()
+        registro = f"|0190|{unidade}|{descricao}|"
+        registros_0190.append(registro)
+
+    print(f"[INFO] Total de unidades G140: {len(unidades_g140)}")
+    print(f"[INFO] Já existentes no SPED base: {len(unidades_existentes)}")
+    print(f"[INFO] Novas unidades adicionadas: {len(novas_unidades)}")
+    print(f"[✓] Total final de registros 0190: {len(registros_0190)}")
+
     return registros_0190
 
 def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):

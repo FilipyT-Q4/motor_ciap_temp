@@ -45,7 +45,7 @@ def main():
     registros_0150 = gerar_0150_completa(registros_g130, arquivos_sped)
     # for linha in registros_0150:
         #print(linha)
-    registros_0190 = gerar_0190(df_0190, registros_g140)
+    registros_0190 = gerar_0190(df_0190, registros_g140,arquivo_base)
     #for linha in registros_0190:
         #print(linha)
     registros_0500 = gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual=mes, ano_atual=ano)
