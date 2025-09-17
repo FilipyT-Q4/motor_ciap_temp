@@ -6,6 +6,9 @@ from gerador.bloco_g import parse_data_brasileira, format_valor
 from collections import defaultdict
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
+from helpers import registrar_erro, registrar_origem
+import os
+
 def limpar_valor(v):
     if str(v).strip() in ["0", "0,0", "0.0", "0,00", "0.00", "nan", "None"]:
         return ""
@@ -17,7 +20,7 @@ def gerar_0200(df_utilizados, arquivos_sped):
     Cada linha da planilha é associada a um código de item e a uma data para filtrar os arquivos relevantes.
     """
     registros_0200 = []
-
+    origem_0200 = []
 
     for idx, linha in df_utilizados.iterrows():
         data_doc = linha.get("dtlçto")
@@ -46,6 +49,7 @@ def gerar_0200(df_utilizados, arquivos_sped):
 
         if cod_item not in registros_0200_dict:
             print(f"[AVISO] Código item {cod_item} não encontrado no registro 0200 dos SPEDs.")
+            registrar_erro("0200", idx, f"SPED_{mes:02d}_{ano}", f"Código {cod_item} não encontrado no 0200")
             continue
 
         info = registros_0200_dict[cod_item]
@@ -68,9 +72,11 @@ def gerar_0200(df_utilizados, arquivos_sped):
             f"{limpar_valor(cest)}|"
         )
         registros_0200.append(linha_0200)
-
+        nome_arquivo_sped = os.path.basename(arquivos_filtrados[0])
+        registrar_origem("0200", "SPED", idx, f"{cod_item} no {nome_arquivo_sped}", origem_0200)
     print(f"[INFO] Total de registros 0200 gerados: {len(registros_0200)}")
-    return registros_0200
+
+    return registros_0200, origem_0200
 
 def gerar_0300_0305(df_utilizadas, df_ciap):
     """
@@ -84,12 +90,13 @@ def gerar_0300_0305(df_utilizadas, df_ciap):
         Lista de strings com os registros 0300 e 0305.
     """
     registros = []
-
+    origem_0300 = []
+    origem_0305 = []
     # Garante que os códigos estejam em string e sem espaços extras
     df_utilizadas["código item sped"] = df_utilizadas["código item sped"].astype(str).str.strip().apply(lambda x: x.zfill(18))
     df_ciap["código item sped"] = df_ciap["código item sped"].astype(str).str.strip().apply(lambda x: x.zfill(18))
 
-    for _, row in df_utilizadas.iterrows():
+    for idx, row in df_utilizadas.iterrows():
         cod_item = row["código item sped"]
 
         # Faz o match direto sem normalizar (preserva letras finais)
@@ -97,9 +104,11 @@ def gerar_0300_0305(df_utilizadas, df_ciap):
 
         if linhas_ciap.empty:
             print(f"[AVISO] Código item '{cod_item}' não encontrado na Base dados CIAP.")
+            registrar_erro("0300/0305", idx, "df_utilizadas", f"Código item {cod_item} não encontrado no CIAP")
+
             continue
 
-        for _, linha in linhas_ciap.iterrows():
+        for idx_ciap, linha in linhas_ciap.iterrows():
             ident_merc = str(linha.get("ident_merc", "")).strip()
             descr_item = str(linha.get("descr_item", "")).strip()
             cod_prnc = str(linha.get("cod_prnc", "")).strip()
@@ -117,8 +126,10 @@ def gerar_0300_0305(df_utilizadas, df_ciap):
             registros.append(linha_0300)
             registros.append(linha_0305)
 
+            registrar_origem("0300", "df_ciap", idx_ciap, f"cod_item: {cod_item}", origem_0300)
+            registrar_origem("0305", "df_ciap", idx_ciap, f"cod_item: {cod_item}", origem_0305)
     print(f"[INFO] Total de registros gerados: {len(registros)} (esperado: {len(df_utilizadas) * 2})")
-    return registros
+    return registros, origem_0300, origem_0305
 
 # def gerar_0150(registros_g130, arquivos_sped):
 #     """
@@ -206,7 +217,7 @@ def gerar_0300_0305(df_utilizadas, df_ciap):
 #     print(f"[✓] Participantes com sucesso: {len(participantes_processados)}")
 #     print(f"[✓] Total final de linhas 0150: {len(registros_0150)}\n")
 
-    return registros_0150
+    #return registros_0150
 def gerar_0150_completa(registros_g130, arquivos_sped):
     """
     Gera os registros 0150 com base nos códigos de participantes presentes nos registros G130,
@@ -223,7 +234,7 @@ def gerar_0150_completa(registros_g130, arquivos_sped):
     registros_0150 = []
     participantes_processados = set()
     total_g130 = len(registros_g130)
-
+    origem_0150 = []
     print(f"\n[INFO] Total de registros G130 recebidos: {total_g130}")
 
     # 1. Extrair todos os cod_part únicos do G130
@@ -271,6 +282,7 @@ def gerar_0150_completa(registros_g130, arquivos_sped):
 
                 registros_0150.append(linha_0150)
                 participantes_processados.add(cod_part)
+                registrar_origem('0150','SPED', idx,  f"cod_part: {cod_part} encontrado em {os.path.basename(arquivo)}", origem_0150)
                 total_encontrados += 1
                 encontrado = True
                 break  # achou em 1 dos arquivos, não precisa continuar
@@ -285,7 +297,7 @@ def gerar_0150_completa(registros_g130, arquivos_sped):
     print(f"[✗] Participantes não encontrados: {total_nao_encontrados}")
     print(f"[✓] Total final de linhas 0150: {len(registros_0150)}\n")
 
-    return registros_0150
+    return registros_0150, origem_0150
 
 def gerar_0190(df_0190, registros_g140, arquivo_base):
     """
@@ -356,7 +368,6 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
         arquivos_sped: Lista de arquivos SPED.
         registros_g126: Lista com os registros G126.
         mes_atual, ano_atual: Inteiros com o mês e ano do período atual do SPED sendo gerado.
-        extrair_0500_sped: Função que extrai os dados 0500 dos arquivos SPED.
 
     Retorna:
         Lista com os registros 0500 formatados.
@@ -364,7 +375,8 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
     registros = []
 
     colunas_necessarias = ["dt_inc", "cod_ nat_cc", "ind_cta", "nível", "cod_cta", "nome_cta"]
-
+    origem = "df_ciap"
+    origem_0500 = []
     # CASO 1 – Itens novos => gerar com base no df_ciap
     if registros_g126:
         print("[INFO] G126 encontrado: gerando 0500 com base no df_ciap.")
@@ -374,11 +386,12 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
 
         df_limpo = df_ciap[colunas_necessarias].drop_duplicates()
 
-        for _, row in df_limpo.iterrows():
+        for idx, row in df_limpo.iterrows():
             try:
-                dt_inclusao = pd.to_datetime(row["dt_inc"]).strftime("%d%m%Y")
-            except Exception:
+                dt_inclusao = pd.to_datetime(str(row["dt_inc"]).strip(), dayfirst=True).strftime("%d%m%Y")
+            except Exception as e:
                 dt_inclusao = str(row["dt_inc"]).strip()
+                registrar_erro(origem=origem, linha=idx, arquivo="N/A", motivo=f"Data inválida: {e}")
 
             linha = (
                 f"|0500|{dt_inclusao}|01|"
@@ -390,8 +403,11 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
             )
             registros.append(linha)
 
+            # Registrar origem
+            registrar_origem("0500", origem, idx, f"cod_cta: {row['cod_cta']}", origem_0500)
+
         print(f"[INFO] Total de registros 0500 gerados com base no df_ciap: {len(registros)}")
-        return registros
+        return registros, origem_0500
 
     # CASO 2 – Sem G126 => buscar dados no SPED do mês anterior
     print("[INFO] G126 não encontrado: tentando extrair 0500 do SPED do mês anterior.")
@@ -401,8 +417,23 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
 
     arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes_anterior, ano_anterior)])
     if not arquivos_filtrados:
-        print(f"[AVISO] Nenhum SPED localizado para {mes_anterior:02d}/{ano_anterior}. 0500 não gerado.")
-        return []
+        msg = f"SPED não encontrado para {mes_anterior:02d}/{ano_anterior}."
+        registrar_erro("gerar_0500", "-", f"SPED_{mes_anterior:02d}_{ano_anterior}", msg)
+        print(f"[AVISO] {msg}")
+        return [], []
+
+    try:
+        dados_sped = extrair_0500_dados(arquivos_filtrados)
+        for idx, linha in enumerate(dados_sped):
+            registros.append(linha)
+            registrar_origem("0500", "SPED anterior", idx, f"Arquivo: {os.path.basename(arquivos_filtrados[0])}", origem_0500)
+    except Exception as e:
+        registrar_erro("extrair_0500_dados", "-", arquivos_filtrados[0], str(e))
+        print(f"[ERRO] Falha ao extrair dados 0500 do SPED anterior: {e}")
+        return [], []
+    
+    print(f"[INFO] Total de registros 0500 reaproveitados do SPED anterior: {len(registros)}")
+    return registros, origem_0500
 
 def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
     """
@@ -419,7 +450,7 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
         Lista com os registros 0500 formatados.
     """
     registros = []
-
+    origem_0600 = []
     colunas_necessarias = ["dt_inc", "cod_cccus", "ccus"]
 
     # CASO 1 – Itens novos => gerar com base no df_ciap
@@ -431,7 +462,7 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
 
         df_limpo = df_ciap[colunas_necessarias].drop_duplicates()
 
-        for _, row in df_limpo.iterrows():
+        for idx, row in df_limpo.iterrows():
             try:
                 dt_inclusao = pd.to_datetime(row["dt_inc"]).strftime("%d%m%Y")
             except Exception:
@@ -443,9 +474,9 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
                 f"{str(row['ccus']).strip()}|"
             )
             registros.append(linha)
-
+            registrar_origem("0600", 'df_ciap', idx, f"cod_cccus: {row['cod_cccus']}", origem_0600)
         print(f"[INFO] Total de registros 0600 gerados com base no df_ciap: {len(registros)}")
-        return registros
+        return registros, origem_0600
 
     # CASO 2 – Sem G126 => buscar dados no SPED do mês anterior
     print("[INFO] G126 não encontrado: tentando extrair 0600 do SPED do mês anterior.")
@@ -456,7 +487,7 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
     arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes_anterior, ano_anterior)])
     if not arquivos_filtrados:
         print(f"[AVISO] Nenhum SPED localizado para {mes_anterior:02d}/{ano_anterior}. 0600 não gerado.")
-        return []
+        return [], []
     
 
 def gerar_9900(

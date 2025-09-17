@@ -5,6 +5,7 @@ from gerador.bloco_g import gerar_g110, gerar_g125, gerar_g126, gerar_g130, gera
 from gerador.outros_blocos import gerar_0200, gerar_0300_0305, gerar_0190, gerar_0500,gerar_0600, gerar_9900, gerar_0150_completa
 from saida.valida_excel import gerar_excel_validacao
 from saida.txt_entrega import gerar_txt_final_com_insercao
+from helpers import anexar_origem_registros
 
 def main():
     print("Automação CIAP - Iniciando...\n")
@@ -34,39 +35,52 @@ def main():
     registros_g140=registros_g140,
     registros_g126=registros_g126
 )
-    for linha in bloco_g:
-        print(linha)
-    registros_0200 = gerar_0200(linhas_utilizadas, arquivos_sped)
+    #for linha in bloco_g:
+        #print(linha)
+    registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, arquivos_sped)
+    registros_0200_fmt = anexar_origem_registros(registros_0200,origem_0200)
     #for linha in registros_0200:
         #print(linha)
-    registros_0300_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap)
+    registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap)
+    registros_0300_fmt = anexar_origem_registros(
+    [r for r in registros_0300_0305 if r.startswith("|0300|")],
+    origem_0300)
+    registros_0305_fmt = anexar_origem_registros(
+    [r for r in registros_0300_0305 if r.startswith("|0305|")],
+    origem_0305)
+
+# Concatenar novamente para salvar no Excel na aba única '0300_0305'
+    registros_0300_0305_fmt = registros_0300_fmt + registros_0305_fmt
     #for linha in registros_0300_0305:
         #print(linha)
-    registros_0150 = gerar_0150_completa(registros_g130, arquivos_sped)
+    registros_0150, origem_0150 = gerar_0150_completa(registros_g130, arquivos_sped)
+    registros_0150_fmt = anexar_origem_registros(registros_0150, origem_0150)
     # for linha in registros_0150:
         #print(linha)
     registros_0190 = gerar_0190(df_0190, registros_g140,arquivo_base)
     #for linha in registros_0190:
         #print(linha)
-    registros_0500 = gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual=mes, ano_atual=ano)
+    registros_0500, origem_0500 = gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual=mes, ano_atual=ano)
+    registros_0500_fmt = anexar_origem_registros(registros_0500,origem_0500)
     #for linha in registros_0500:
         #print(linha)
-    registros_0600 = gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual=mes, ano_atual=ano)
+    registros_0600, origem_0600 = gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual=mes, ano_atual=ano)
+    registros_0600_fmt = anexar_origem_registros(registros_0600, origem_0600)
     #for linha in registros_0600:
         #print(linha)
     registros_9900 =gerar_9900(bloco_g,registros_0200,registros_0300_0305,registros_0150,registros_0190,registros_0500,registros_0600,arquivos_sped,mes=mes,ano=ano)
 
     registros_dict = {
     "Bloco_G": bloco_g,
-    "0150": registros_0150,
+    "0200": registros_0200_fmt,
+    "0300_0305": registros_0300_0305_fmt,
+    "0150": registros_0150_fmt,
     "0190": registros_0190,
-    "0500": registros_0500,
-    "0600": registros_0600,
-    "0300_0305": registros_0300_0305,
-    "0200": registros_0200,
+    "0500": registros_0500_fmt,
+    "0600": registros_0600_fmt,
     "9900": registros_9900,
 }
-
+    
     gerar_excel_validacao("saida_validacao.xlsx",registros_dict)
     
 if __name__ == "__main__":
