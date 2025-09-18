@@ -29,6 +29,7 @@ def anexar_origem_registros(registros, origem_list):
 
     for reg, origem in zip(registros, origem_list):
         detalhe = origem.get("detalhe", "")
-        registros_formatados.append([reg, detalhe])
+        indice = origem.get("linha", "")
+        registros_formatados.append([reg, indice, detalhe])
 
     return registros_formatados

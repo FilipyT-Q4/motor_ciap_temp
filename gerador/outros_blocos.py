@@ -73,7 +73,7 @@ def gerar_0200(df_utilizados, arquivos_sped):
         )
         registros_0200.append(linha_0200)
         nome_arquivo_sped = os.path.basename(arquivos_filtrados[0])
-        registrar_origem("0200", "SPED", idx, f"{cod_item} no {nome_arquivo_sped}", origem_0200)
+        registrar_origem("0200", "SPED", idx, f"código item {cod_item} no arquivo {nome_arquivo_sped}", origem_0200)
     print(f"[INFO] Total de registros 0200 gerados: {len(registros_0200)}")
 
     return registros_0200, origem_0200
@@ -126,8 +126,8 @@ def gerar_0300_0305(df_utilizadas, df_ciap):
             registros.append(linha_0300)
             registros.append(linha_0305)
 
-            registrar_origem("0300", "df_ciap", idx_ciap, f"cod_item: {cod_item}", origem_0300)
-            registrar_origem("0305", "df_ciap", idx_ciap, f"cod_item: {cod_item}", origem_0305)
+            registrar_origem("0300", "df_ciap", f"linha  {idx_ciap}", f"cod_item: {cod_item}", origem_0300)
+            registrar_origem("0305", "df_ciap", f"linha  {idx_ciap}", f"cod_item: {cod_item}", origem_0305)
     print(f"[INFO] Total de registros gerados: {len(registros)} (esperado: {len(df_utilizadas) * 2})")
     return registros, origem_0300, origem_0305
 

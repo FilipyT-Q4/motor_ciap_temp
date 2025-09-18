@@ -5,23 +5,30 @@ from openpyxl.utils.dataframe import dataframe_to_rows
 def gerar_excel_validacao(nome_arquivo, registros_dict):
     """
     Gera uma planilha Excel com cada bloco/registros em uma aba separada.
-
-    Parâmetros:
-        nome_arquivo: Caminho para salvar o arquivo .xlsx
-        registros_dict: dicionário com o nome do bloco como chave (ex: 'G125') e lista de strings ou listas como valor
+    Se o conteúdo de uma aba for uma lista de listas, adiciona cabeçalhos automaticamente:
+        ['Registro', 'Linha Origem', 'Detalhes da Origem']
     """
     wb = Workbook()
     wb.remove(wb.active)  # Remove aba padrão
 
     for nome_bloco, registros in registros_dict.items():
         ws = wb.create_sheet(title=nome_bloco)
+
+        if registros and isinstance(registros[0], list):
+            # É uma lista de listas => adiciona cabeçalhos automáticos
+            num_colunas = len(registros[0])
+            if num_colunas == 2:
+                ws.append(["Registro", "Detalhes da Origem"])
+            elif num_colunas == 3:
+                ws.append(["Registro", "Linha Origem", "Detalhes da Origem"])
+            else:
+                ws.append([f"Coluna_{i+1}" for i in range(num_colunas)])
+
         for linha in registros:
             if isinstance(linha, list):
-                # Linha com colunas extras (ex: origem)
                 ws.append(linha)
             else:
-                # Linha simples (registro puro)
-                ws.append([linha])
+                ws.append([linha])  # Caso seja string simples
 
     wb.save(nome_arquivo)
     print(f"[✓] Planilha de validação salva em: {nome_arquivo}")

@@ -24,8 +24,8 @@ def gerar_txt_final_com_insercao(
         linha = linhas_originais[i].strip()
         nova_estrutura.append(linha)
 
-        # Inserir após último 0150
-        if linha.startswith("|0150|"):
+        # Inserir após último 0175
+        if linha.startswith("|0175|"):
             while i + 1 < len(linhas_originais) and linhas_originais[i + 1].startswith("|0150|"):
                 i += 1
                 nova_estrutura.append(linhas_originais[i].strip())
@@ -37,15 +37,9 @@ def gerar_txt_final_com_insercao(
                 i += 1
                 nova_estrutura.append(linhas_originais[i].strip())
                 nova_estrutura.extend(registros_0200)
-            
+                nova_estrutura.extend(registros_0300_0305)
 
-        # Inserir 0300 e 0305 após último 0200
-        elif linha.startswith("|0200|"):
-            while i + 1 < len(linhas_originais) and linhas_originais[i + 1].startswith("|0200|"):
-                i += 1
-                nova_estrutura.append(linhas_originais[i].strip())
-            nova_estrutura.extend(registros_0300_0305)
-            #inserir 0500 e 0600
+        #inserir 0500 e 0600
         elif linha.startswith("|0460|"):
             while i + 1 < len(linhas_originais) and linhas_originais[i + 1].startswith("|0460|"):
                 i += 1

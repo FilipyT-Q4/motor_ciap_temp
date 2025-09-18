@@ -6,7 +6,7 @@ from dateutil.relativedelta import relativedelta
 from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
 from collections import defaultdict
-
+from helpers import registrar_origem, registrar_erro
 def normalizar_chave(chave_str):
     """
     Remove todos os espaços da chave e retorna exatamente os primeiros 44 dígitos numéricos.
@@ -199,12 +199,13 @@ def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano, outros_creditos=0):
 def gerar_g125(df_ciap, mes, ano):
     registros = []
     linhas_utilizadas = []
+    origem_g125 = []
     data_mov = f"01{mes:02d}{ano}"
 
     # Filtra apenas os itens ativados
     ativados = df_ciap[df_ciap["item ativado"].str.lower() == "sim"]
 
-    for _, row in ativados.iterrows():
+    for idx, row in ativados.iterrows():
         raw_cod_item = str(row["código item sped"]).strip()
         cod_item = str(raw_cod_item).zfill(18)
         icms_proprio = row.get("valor icms nota fiscal", 0)

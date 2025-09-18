@@ -82,6 +82,14 @@ def main():
 }
     
     gerar_excel_validacao("saida_validacao.xlsx",registros_dict)
-    
+    gerar_txt_final_com_insercao(nome_arquivo_txt= f'SPED_{ano}_{mes}_P&K_ARAXA_BLOCO_G', arquivo_sped_original= arquivo_base, registros_0150=registros_0150,
+    registros_0190=registros_0190,
+    registros_0200=registros_0200,
+    registros_0300_0305=registros_0300_0305,
+    registros_0500=registros_0500,
+    registros_0600=registros_0600,
+    bloco_g=bloco_g,
+    registros_9900=registros_9900
+)
 if __name__ == "__main__":
     main()
