@@ -64,9 +64,9 @@ class Execucao(tk.Tk):
 
     def gerar_excel_validacao(self):
         try:
-            df_ciap = self.planilhas["ciap"]
-            df_fator = self.planilhas["fator"]
-            df_0190 = self.planilhas["reg_0190"]
+            df_ciap = self.planilhas["ciap"].copy()
+            df_fator = self.planilhas["fator"].copy()
+            df_0190 = self.planilhas["reg_0190"].copy()
 
             registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=self.mes, ano=self.ano)
             registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, mes=self.mes, ano=self.ano)
@@ -122,9 +122,9 @@ class Execucao(tk.Tk):
             messagebox.showerror("Erro ao gerar excel", str(e))
     def gerar_txt_final(self):
         try:
-            df_ciap = self.planilhas["ciap"]
-            df_fator = self.planilhas["fator"]
-            df_0190 = self.planilhas["reg_0190"]
+            df_ciap = self.planilhas["ciap"].copy()
+            df_fator = self.planilhas["fator"].copy()
+            df_0190 = self.planilhas["reg_0190"].copy()
 
             registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=self.mes, ano=self.ano)
             registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, mes=self.mes, ano=self.ano)
