@@ -2,7 +2,7 @@ import tkinter as tk
 from tkinter import messagebox
 from PIL import Image, ImageTk
 from pathlib import Path
-
+import webbrowser
 from gerador.bloco_g import gerar_g110, gerar_g125, gerar_g126, gerar_g130, gerar_g140, gerar_bloco_g_completo
 from gerador.outros_blocos import gerar_0200, gerar_0300_0305, gerar_0190, gerar_0500, gerar_0600, gerar_9900, gerar_0150_completa
 from saida.valida_excel import gerar_excel_validacao
@@ -60,7 +60,24 @@ class Execucao(tk.Tk):
             command=self.gerar_txt_final,
             cursor="hand2"
         )
-        self.canvas.create_window(120, 500, anchor="nw", window=btn_txt)
+        self.canvas.create_window(140, 500, anchor="nw", window=btn_txt)
+
+        btn_ticket = tk.Button(
+            self,
+            text="!",
+            font=("Helvetica", 12, "bold"),
+            bg="#3346a0",
+            fg="white",
+            relief="flat",
+            padx=16,
+            pady=8,
+           command=self.abrir_url,
+            cursor="hand2"
+        )
+        self.canvas.create_window(500, 500, anchor="nw", window=btn_ticket)
+
+    def abrir_url(self):
+            webbrowser.open("https://forms.office.com/Pages/ResponsePage.aspx?Host=Teams&lang=%7Blocale%7D&groupId=%7BgroupId%7D&tid=%7Btid%7D&teamsTheme=%7Btheme%7D&upn=%7Bupn%7D&id=j1IWBalg8kCZwouotFYGatk464ylhqxFlP1FfkOIj05UMk9OTFQ1QzI2NE9WUjJCS1dHUjBMU0xGOC4u")
 
     def gerar_excel_validacao(self):
         try:
