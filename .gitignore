@@ -1,0 +1,9 @@
+# Arquivos compilados do Python
+*.pyc
+
+# Arquivos do Excel (tanto .xls quanto .xlsx)
+*.xls
+*.xlsx
+
+# Arquivos de texto
+*.txt

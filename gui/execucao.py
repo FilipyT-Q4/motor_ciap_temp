@@ -77,7 +77,7 @@ class Execucao(tk.Tk):
         self.canvas.create_window(500, 500, anchor="nw", window=btn_ticket)
 
     def abrir_url(self):
-            webbrowser.open("https://forms.office.com/Pages/ResponsePage.aspx?Host=Teams&lang=%7Blocale%7D&groupId=%7BgroupId%7D&tid=%7Btid%7D&teamsTheme=%7Btheme%7D&upn=%7Bupn%7D&id=j1IWBalg8kCZwouotFYGatk464ylhqxFlP1FfkOIj05UMk9OTFQ1QzI2NE9WUjJCS1dHUjBMU0xGOC4u")
+            webbrowser.open("https://forms.office.com/r/ccNqvLwsVe")
 
     def gerar_excel_validacao(self):
         try:
