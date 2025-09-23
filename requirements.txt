@@ -1,7 +1,7 @@
 tkinter
 pandas
 PIL
-pathlib 
+pathlib
 webbrowser
 openpyxl
 re

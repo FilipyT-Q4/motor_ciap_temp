@@ -5,8 +5,7 @@ import unicodedata
 from dateutil.relativedelta import relativedelta
 from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
-from collections import defaultdict
-from helpers import registrar_origem, registrar_erro
+
 def normalizar_chave(chave_str):
     """
     Remove todos os espaços da chave e retorna exatamente os primeiros 44 dígitos numéricos.

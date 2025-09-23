@@ -2,8 +2,7 @@ import tkinter as tk
 from tkinter import filedialog
 import pandas as pd
 import re
-import unicodedata
-from datetime import datetime
+
 
 def normalizar_headers(df):
     df.columns = (

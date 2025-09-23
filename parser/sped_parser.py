@@ -1,6 +1,6 @@
 import os
 import tkinter as tk
-from tkinter import filedialog, simpledialog
+from tkinter import filedialog
 import re
 
 def selecionar_pasta_speds():

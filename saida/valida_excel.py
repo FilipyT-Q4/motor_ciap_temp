@@ -1,6 +1,6 @@
-import pandas as pd
 from openpyxl import Workbook
-from openpyxl.utils.dataframe import dataframe_to_rows
+
+
 def gerar_excel_validacao(nome_arquivo, registros_dict):
     """
     Gera uma planilha Excel com cada bloco/registros em uma aba separada.
