@@ -1,0 +1,7 @@
+tkinter
+pandas
+PIL
+pathlib 
+webbrowser
+openpyxl
+re
