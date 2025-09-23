@@ -4,4 +4,5 @@
 # Arquivos do Excel (tanto .xls quanto .xlsx)
 *.xls
 *.xlsx
-
+#.env
+*.env
