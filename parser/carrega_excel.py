@@ -3,7 +3,6 @@ from tkinter import filedialog
 import pandas as pd
 import re
 
-
 def normalizar_headers(df):
     df.columns = (
         df.columns.str.strip().str.lower()  # força tudo em minúsculas para consistência

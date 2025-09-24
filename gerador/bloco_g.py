@@ -5,6 +5,7 @@ import unicodedata
 from dateutil.relativedelta import relativedelta
 from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
+from helpers import registrar_erro, registrar_origem
 
 def normalizar_chave(chave_str):
     """
@@ -198,7 +199,6 @@ def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano, outros_creditos=0):
 def gerar_g125(df_ciap, mes, ano):
     registros = []
     linhas_utilizadas = []
-    origem_g125 = []
     data_mov = f"01{mes:02d}{ano}"
 
     # Filtra apenas os itens ativados
@@ -292,7 +292,7 @@ def gerar_g126(df_fator, df_ciap, mes, ano):
 
     return registros, total_aprop
 
-def gerar_g130(df_utilizados, arquivos_sped):
+def gerar_g130(df_utilizados, arquivos_sped,log_erros):
     """
     Gera os registros G130 com base nas notas utilizadas no G125 e nos arquivos SPED.
     """
@@ -303,11 +303,13 @@ def gerar_g130(df_utilizados, arquivos_sped):
 
         if not chave:
             print(f"[AVISO] Linha {idx}: Chave NFe inválida ou ausente: '{chave_bruta}'")
+            registrar_erro("G130", str(linha.to_dict()), "Desconhecido", f"Chave NFe inválida ou ausente: '{chave_bruta}'", log_erros)
             continue
 
         data_doc = linha.get("dtlçto")
         if pd.isna(data_doc):
             print(f"[AVISO] Linha {idx}: Data de lançamento ausente.")
+            registrar_erro("G130", str(linha.to_dict()), "Desconhecido", "Data de lançamento ausente.", log_erros)
             continue
 
         try:
@@ -325,6 +327,7 @@ def gerar_g130(df_utilizados, arquivos_sped):
         c100_dict = extrair_c100_dados(arquivos_filtrados)
         if chave not in c100_dict:
             print(f"[AVISO] Linha {idx}: Chave NFe {chave} não encontrada no C100.")
+            registrar_erro("G130", str(linha.to_dict()), "Desconhecido", f"Chave NFe {chave} não encontrada no C100.", log_erros)
             continue
 
         dados = c100_dict[chave]
@@ -359,7 +362,7 @@ def gerar_g130(df_utilizados, arquivos_sped):
     print(f"[INFO] G130: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
     return registros
 
-def gerar_g140(df_utilizados, arquivos_sped):
+def gerar_g140(df_utilizados, arquivos_sped, log_erros):
     """
     Gera os registros G140 com base nos itens utilizados no G125 e dados dos arquivos SPED.
     """
@@ -370,6 +373,7 @@ def gerar_g140(df_utilizados, arquivos_sped):
 
         if not chave or len(chave) != 44:
             print(f"[AVISO] Linha {idx}: Chave NFe inválida ou ausente: '{linha.get('chave xml', '')}'")
+            registrar_erro("G140", str(linha.to_dict()), "Desconhecido", f"Chave NFe inválida ou ausente: '{linha.get('chave xml', '')}'", log_erros)
             continue
 
         data_doc = linha.get("dtlçto")
@@ -392,6 +396,7 @@ def gerar_g140(df_utilizados, arquivos_sped):
         c170_dict = extrair_c170_dados(arquivos_filtrados)
         if chave not in c170_dict:
             print(f"[AVISO] Linha {idx}: Chave NFe {chave} não encontrada nos registros C170.")
+            registrar_erro("G140", str(linha.to_dict()), "Desconhecido", f"Chave NFe {chave} não encontrada no C170.", log_erros)
             continue
 
         raw_cod_item = str(linha.get("código item sped", "")).strip()

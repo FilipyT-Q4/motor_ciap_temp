@@ -2,6 +2,7 @@ import os
 import tkinter as tk
 from tkinter import filedialog
 import re
+from helpers import registrar_erro
 
 def selecionar_pasta_speds():
     root = tk.Tk()

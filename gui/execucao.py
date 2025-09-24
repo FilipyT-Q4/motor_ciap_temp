@@ -5,7 +5,7 @@ from pathlib import Path
 import webbrowser
 from gerador.bloco_g import gerar_g110, gerar_g125, gerar_g126, gerar_g130, gerar_g140, gerar_bloco_g_completo
 from gerador.outros_blocos import gerar_0200, gerar_0300_0305, gerar_0190, gerar_0500, gerar_0600, gerar_9900, gerar_0150_completa
-from saida.valida_excel import gerar_excel_validacao
+from saida.valida_excel import gerar_excel_validacao, gerar_excel_erros
 from helpers import anexar_origem_registros
 from saida.txt_entrega import gerar_txt_final_com_insercao
 
@@ -84,12 +84,12 @@ class Execucao(tk.Tk):
             df_ciap = self.planilhas["ciap"].copy()
             df_fator = self.planilhas["fator"].copy()
             df_0190 = self.planilhas["reg_0190"].copy()
-
+            log_erros = []
             registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=self.mes, ano=self.ano)
             registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, mes=self.mes, ano=self.ano)
             linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, mes=self.mes, ano=self.ano, outros_creditos=total_aprop)
-            registros_g130 = gerar_g130(linhas_utilizadas, self.arquivos_sped)
-            registros_g140 = gerar_g140(linhas_utilizadas, self.arquivos_sped)
+            registros_g130 = gerar_g130(linhas_utilizadas, self.arquivos_sped,log_erros=log_erros)
+            registros_g140 = gerar_g140(linhas_utilizadas, self.arquivos_sped,log_erros=log_erros)
 
             bloco_g = gerar_bloco_g_completo(
                 registros_g110=linha_g110,
@@ -132,8 +132,13 @@ class Execucao(tk.Tk):
             }
 
             gerar_excel_validacao("saida_validacao.xlsx", registros_dict)
+            gerar_excel_erros(log_erros, nome_arquivo="saida_erros.xlsx")
 
-            messagebox.showinfo("Sucesso", "Excel de validação gerado com sucesso!")
+
+            if log_erros:
+                messagebox.showwarning("Aviso", f"Excel de validação gerado com {len(log_erros)} erro(s). Veja 'saida_erros.xlsx'.")
+            else:
+                messagebox.showinfo("Sucesso", "Excel de validação gerado sem erros!")
 
         except Exception as e:
             messagebox.showerror("Erro ao gerar excel", str(e))

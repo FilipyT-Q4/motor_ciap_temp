@@ -1,5 +1,5 @@
 from openpyxl import Workbook
-
+import pandas as pd
 
 def gerar_excel_validacao(nome_arquivo, registros_dict):
     """
@@ -31,3 +31,13 @@ def gerar_excel_validacao(nome_arquivo, registros_dict):
 
     wb.save(nome_arquivo)
     print(f"[✓] Planilha de validação salva em: {nome_arquivo}")
+
+
+def gerar_excel_erros(lista_erros, nome_arquivo="saida_erros.xlsx"):
+    if not lista_erros:
+        print("Nenhum erro registrado.")
+        return
+
+    df = pd.DataFrame(lista_erros)
+    df.to_excel(nome_arquivo, index=False)
+    print(f"[LOG] Excel de erros salvo em {nome_arquivo}")
