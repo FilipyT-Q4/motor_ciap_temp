@@ -99,10 +99,10 @@ class Execucao(tk.Tk):
                 registros_g126=registros_g126
             )
 
-            registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, self.arquivos_sped)
+            registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, self.arquivos_sped, log_erros= log_erros)
             registros_0200_fmt = anexar_origem_registros(registros_0200, origem_0200)
 
-            registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap)
+            registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap,log_erros)
             registros_0300_fmt = anexar_origem_registros([r for r in registros_0300_0305 if r.startswith("|0300|")], origem_0300)
             registros_0305_fmt = anexar_origem_registros([r for r in registros_0300_0305 if r.startswith("|0305|")], origem_0305)
             registros_0300_0305_fmt = registros_0300_fmt + registros_0305_fmt
@@ -112,7 +112,7 @@ class Execucao(tk.Tk):
 
             registros_0190 = gerar_0190(df_0190, registros_g140, self.arquivo_base)
 
-            registros_0500, origem_0500 = gerar_0500(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano)
+            registros_0500, origem_0500 = gerar_0500(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano, log_erros= log_erros)
             registros_0500_fmt = anexar_origem_registros(registros_0500, origem_0500)
 
             registros_0600, origem_0600 = gerar_0600(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano)
@@ -151,8 +151,8 @@ class Execucao(tk.Tk):
             registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=self.mes, ano=self.ano)
             registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, mes=self.mes, ano=self.ano)
             linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, mes=self.mes, ano=self.ano, outros_creditos=total_aprop)
-            registros_g130 = gerar_g130(linhas_utilizadas, self.arquivos_sped)
-            registros_g140 = gerar_g140(linhas_utilizadas, self.arquivos_sped)
+            registros_g130 = gerar_g130(linhas_utilizadas, self.arquivos_sped, log_erros= None)
+            registros_g140 = gerar_g140(linhas_utilizadas, self.arquivos_sped, log_erros= None)
 
             bloco_g = gerar_bloco_g_completo(
                 registros_g110=linha_g110,
@@ -162,11 +162,11 @@ class Execucao(tk.Tk):
                 registros_g126=registros_g126
             )
 
-            registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, self.arquivos_sped)
-            registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap)
+            registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, self.arquivos_sped, log_erros=None)
+            registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap, log_erros=None)
             registros_0150, origem_0150 = gerar_0150_completa(registros_g130, self.arquivos_sped)
             registros_0190 = gerar_0190(df_0190, registros_g140, self.arquivo_base)
-            registros_0500, origem_0500 = gerar_0500(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano)
+            registros_0500, origem_0500 = gerar_0500(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano, log_erros=None)
             registros_0600, origem_0600 = gerar_0600(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano)
             registros_9900 = gerar_9900(bloco_g, registros_0200, registros_0300_0305, registros_0150, registros_0190, registros_0500, registros_0600, self.arquivos_sped, mes=self.mes, ano=self.ano)
 

@@ -14,13 +14,15 @@ def limpar_valor(v):
         return ""
     return str(v).strip()
 
-def gerar_0200(df_utilizados, arquivos_sped):
+def gerar_0200(df_utilizados, arquivos_sped, log_erros = None):
     """
     Gera os registros 0200 com base nos itens únicos presentes no G125 e nos registros 0200 dos arquivos SPED.
     Cada linha da planilha é associada a um código de item e a uma data para filtrar os arquivos relevantes.
     """
     registros_0200 = []
     origem_0200 = []
+    if log_erros is None:
+        log_erros = []
 
     for idx, linha in df_utilizados.iterrows():
         data_doc = linha.get("dtlçto")
@@ -48,8 +50,8 @@ def gerar_0200(df_utilizados, arquivos_sped):
 
 
         if cod_item not in registros_0200_dict:
-            print(f"[AVISO] Código item {cod_item} não encontrado no registro 0200 dos SPEDs.")
-            registrar_erro("0200", idx, f"SPED_{mes:02d}_{ano}", f"Código {cod_item} não encontrado no 0200")
+            msg = print(f"[AVISO] Código item {cod_item} não encontrado no registro 0200 dos SPEDs.")
+            registrar_erro("0200", idx, f"SPED_{mes:02d}_{ano}", msg, log_destino=log_erros) 
             continue
 
         info = registros_0200_dict[cod_item]
@@ -78,7 +80,7 @@ def gerar_0200(df_utilizados, arquivos_sped):
 
     return registros_0200, origem_0200
 
-def gerar_0300_0305(df_utilizadas, df_ciap):
+def gerar_0300_0305(df_utilizadas, df_ciap, log_erros = None):
     """
     Gera os registros 0300 e 0305 para os itens do G125, com base na planilha 'Base dados CIAP'.
 
@@ -92,6 +94,7 @@ def gerar_0300_0305(df_utilizadas, df_ciap):
     registros = []
     origem_0300 = []
     origem_0305 = []
+    log_erros = []
     # Garante que os códigos estejam em string e sem espaços extras
     df_utilizadas["código item sped"] = df_utilizadas["código item sped"].astype(str).str.strip().apply(lambda x: x.zfill(18))
     df_ciap["código item sped"] = df_ciap["código item sped"].astype(str).str.strip().apply(lambda x: x.zfill(18))
@@ -104,7 +107,7 @@ def gerar_0300_0305(df_utilizadas, df_ciap):
 
         if linhas_ciap.empty:
             print(f"[AVISO] Código item '{cod_item}' não encontrado na Base dados CIAP.")
-            registrar_erro("0300/0305", idx, "df_utilizadas", f"Código item {cod_item} não encontrado no CIAP")
+            registrar_erro("0300/0305", idx, "df_utilizadas", f"Código item {cod_item} não encontrado no CIAP", log_destino=log_erros)
 
             continue
 
@@ -274,7 +277,7 @@ def gerar_0190(df_0190, registros_g140, arquivo_base):
 
     return registros_0190
 
-def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
+def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log_erros = None):
     """
     Gera os registros 0500 com base no df_ciap ou SPED do mês anterior, conforme presença de G126.
 
@@ -292,6 +295,7 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
     colunas_necessarias = ["dt_inc", "cod_ nat_cc", "ind_cta", "nível", "cod_cta", "nome_cta"]
     origem = "df_ciap"
     origem_0500 = []
+    log_erros = []
     # CASO 1 – Itens novos => gerar com base no df_ciap
     if registros_g126:
         print("[INFO] G126 encontrado: gerando 0500 com base no df_ciap.")
@@ -333,7 +337,7 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
     arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes_anterior, ano_anterior)])
     if not arquivos_filtrados:
         msg = f"SPED não encontrado para {mes_anterior:02d}/{ano_anterior}."
-        registrar_erro("gerar_0500", "-", f"SPED_{mes_anterior:02d}_{ano_anterior}", msg)
+        registrar_erro("gerar_0500", "-", f"SPED_{mes_anterior:02d}_{ano_anterior}", msg, log_destino=log_erros)
         print(f"[AVISO] {msg}")
         return [], []
 
@@ -343,7 +347,7 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
             registros.append(linha)
             registrar_origem("0500", "SPED anterior", idx, f"Arquivo: {os.path.basename(arquivos_filtrados[0])}", origem_0500)
     except Exception as e:
-        registrar_erro("extrair_0500_dados", "-", arquivos_filtrados[0], str(e))
+        registrar_erro("extrair_0500_dados", "-", arquivos_filtrados[0], str(e), log_destino=log_erros)
         print(f"[ERRO] Falha ao extrair dados 0500 do SPED anterior: {e}")
         return [], []
     

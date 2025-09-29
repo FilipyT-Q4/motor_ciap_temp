@@ -5,7 +5,7 @@ import unicodedata
 from dateutil.relativedelta import relativedelta
 from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
-from helpers import registrar_erro, registrar_origem
+from helpers import registrar_erro
 
 def normalizar_chave(chave_str):
     """
