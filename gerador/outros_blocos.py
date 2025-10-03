@@ -1,4 +1,4 @@
-from parser.sped_parser import extrair_0200_dados, extrair_0150_dados, extrair_0500_dados
+from parser.sped_parser import extrair_0200_dados, extrair_0150_dados, extrair_0500_dados, extrair_0600_dados
 from parser.sped_parser import filtrar_arquivos_relevantes
 import re
 import pandas as pd
@@ -354,25 +354,11 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
     print(f"[INFO] Total de registros 0500 reaproveitados do SPED anterior: {len(registros)}")
     return registros, origem_0500
 
-def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
-    """
-    Gera os registros 0500 com base no df_ciap ou SPED do mês anterior, conforme presença de G126.
-
-    Parâmetros:
-        df_ciap: DataFrame da 'Base dados CIAP'.
-        arquivos_sped: Lista de arquivos SPED.
-        registros_g126: Lista com os registros G126.
-        mes_atual, ano_atual: Inteiros com o mês e ano do período atual do SPED sendo gerado.
-        extrair_0500_sped: Função que extrai os dados 0500 dos arquivos SPED.
-
-    Retorna:
-        Lista com os registros 0500 formatados.
-    """
+def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log_erros=None):
     registros = []
     origem_0600 = []
     colunas_necessarias = ["dt_inc", "cod_cccus", "ccus"]
 
-    # CASO 1 – Itens novos => gerar com base no df_ciap
     if registros_g126:
         print("[INFO] G126 encontrado: gerando 0600 com base no df_ciap.")
         for col in colunas_necessarias:
@@ -397,9 +383,8 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
         print(f"[INFO] Total de registros 0600 gerados com base no df_ciap: {len(registros)}")
         return registros, origem_0600
 
-    # CASO 2 – Sem G126 => buscar dados no SPED do mês anterior
+    # Sem G126, tentar buscar do SPED do mês anterior
     print("[INFO] G126 não encontrado: tentando extrair 0600 do SPED do mês anterior.")
-
     data_referencia = datetime(ano_atual, mes_atual, 1) - relativedelta(months=1)
     mes_anterior, ano_anterior = data_referencia.month, data_referencia.year
 
@@ -407,6 +392,22 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual):
     if not arquivos_filtrados:
         print(f"[AVISO] Nenhum SPED localizado para {mes_anterior:02d}/{ano_anterior}. 0600 não gerado.")
         return [], []
+
+    try:
+        dados_0600 = extrair_0600_dados(arquivos_filtrados)
+        for idx, linha in enumerate(dados_0600):
+            registros.append(linha)
+            registrar_origem("0600", "SPED anterior", idx, f"Arquivo: {os.path.basename(arquivos_filtrados[0])}", origem_0600)
+        print(f"[INFO] Total de registros 0600 reaproveitados: {len(registros)}")
+        return registros, origem_0600
+    except Exception as e:
+        print(f"[ERRO] Falha ao extrair dados 0600: {e}")
+        if log_erros is not None:
+            registrar_erro("extrair_0600_dados", "-", arquivos_filtrados[0], str(e), log_destino=log_erros)
+        return [], []
+
+    # Garantia de retorno
+    return [], []
     
 
 def gerar_9900(

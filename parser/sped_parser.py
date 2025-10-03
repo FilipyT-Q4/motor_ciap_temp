@@ -242,7 +242,7 @@ def extrair_0500_dados(arquivos_sped):
         Dicionário: { cod_cta: linha_0500_completa }
     """
     dados_0500 = {}
-    padrao_0500 = re.compile(r"\|0500\|(\d{8})\|(.?)\|(.?)\|(.+?)\|(.+?)\|(.+?)\|")
+    padrao_0500 = re.compile(r"\|0500\|(\d{8})\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|")
 
     for arquivo in arquivos_sped:
         try:
@@ -258,9 +258,11 @@ def extrair_0500_dados(arquivos_sped):
                                 nivel_cta,
                                 cod_cta,
                                 nome_cta
-                            ) = match.groups()[0:6]
+                            ) = match.groups()
 
-                            linha_formatada = f"|0500|{data}|{tipo_conta}|{indicador_cta}|{nivel_cta}|{cod_cta}|{nome_cta}|"
+                            linha_formatada = (
+                                f"|0500|{data}|{tipo_conta}|{indicador_cta}|{nivel_cta}|{cod_cta}|{nome_cta}|"
+                            )
 
                             # Garantir unicidade por código de conta
                             if cod_cta not in dados_0500:
@@ -269,7 +271,7 @@ def extrair_0500_dados(arquivos_sped):
             print(f"[ERRO] Falha ao ler {arquivo}: {e}")
 
     print(f"[INFO] Total de registros 0500 extraídos: {len(dados_0500)}")
-    return dados_0500
+    return list(dados_0500.values())  # ⬅️ Corrigido para retornar lista (como esperado por gerar_0500)
 
 
 def extrair_0600_dados(arquivos_sped):
@@ -280,10 +282,10 @@ def extrair_0600_dados(arquivos_sped):
         arquivos_sped: Lista de caminhos para os arquivos SPED.
 
     Retorna:
-        Dicionário: { cod_cccus: linha_0600_completa }
+        Lista com os registros 0600 únicos formatados.
     """
     dados_0600 = {}
-    padrao_0600 = re.compile(r"\|0600\|(\d{8})\|(.+?)\|(.+?)\|")
+    padrao_0600 = re.compile(r"\|0600\|(\d{8})\|([^|]*)\|([^|]*)\|")
 
     for arquivo in arquivos_sped:
         try:
@@ -301,7 +303,7 @@ def extrair_0600_dados(arquivos_sped):
             print(f"[ERRO] Falha ao ler {arquivo}: {e}")
 
     print(f"[INFO] Total de registros 0600 extraídos: {len(dados_0600)}")
-    return dados_0600
+    return list(dados_0600.values())
 
 
 
