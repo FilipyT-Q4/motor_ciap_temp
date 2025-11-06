@@ -6,3 +6,6 @@
 *.xlsx
 #.env
 *.env
+
+# .spec
+*.spec

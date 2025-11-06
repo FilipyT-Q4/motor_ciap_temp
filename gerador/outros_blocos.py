@@ -14,69 +14,61 @@ def limpar_valor(v):
         return ""
     return str(v).strip()
 
-def gerar_0200(df_utilizados, arquivos_sped, log_erros = None):
-    """
-    Gera os registros 0200 com base nos itens únicos presentes no G125 e nos registros 0200 dos arquivos SPED.
-    Cada linha da planilha é associada a um código de item e a uma data para filtrar os arquivos relevantes.
-    """
+def gerar_0200(df_utilizados, arquivos_sped, log_erros=None):
     registros_0200 = []
     origem_0200 = []
     if log_erros is None:
         log_erros = []
 
+    cod_itens_necessarios = set()
+
+    # Coleta todos os códigos únicos
     for idx, linha in df_utilizados.iterrows():
-        data_doc = linha.get("dtlçto")
-
-        if pd.isna(data_doc):
-            print(f"[AVISO] Linha {idx}: Data de lançamento ausente.")
-            continue
-
-        try:
-            data_dt = parse_data_brasileira(data_doc)
-            mes, ano = data_dt.month, data_dt.year
-        except Exception as e:
-            print(f"[ERRO] Linha {idx}: Falha ao interpretar data '{data_doc}': {e}")
-            continue
-
-        arquivos_filtrados = filtrar_arquivos_relevantes(arquivos_sped, [(mes, ano)])
-        if not arquivos_filtrados:
-            print(f"[AVISO] Linha {idx}: Nenhum SPED encontrado para {mes:02d}/{ano}.")
-            continue
-
-        registros_0200_dict = extrair_0200_dados(arquivos_filtrados)
-
         raw_cod_item = str(linha.get("código item sped", "")).strip()
         cod_item = re.sub(r"[^\d]", "", raw_cod_item).zfill(18)
+        if cod_item:
+            cod_itens_necessarios.add((idx, cod_item))
 
+    print(f"[INFO] Total de códigos de item únicos no G125: {len(cod_itens_necessarios)}")
 
-        if cod_item not in registros_0200_dict:
-            msg = print(f"[AVISO] Código item {cod_item} não encontrado no registro 0200 dos SPEDs.")
-            registrar_erro("0200", idx, f"SPED_{mes:02d}_{ano}", msg, log_destino=log_erros) 
-            continue
+    registros_dict = {}
+    for arquivo in arquivos_sped:
+        dados_arquivo = extrair_0200_dados([arquivo])
+        registros_dict.update(dados_arquivo)  # pode sobrescrever, se necessário
 
-        info = registros_0200_dict[cod_item]
-        unidade = info.get('unidade_inventario', '')
-        if unidade in ["PE#", "PÇ"]:
-                    unidade = "PEC"
-        cest = info.get('cest', '')
-        linha_0200 = (
-            f"|0200|{cod_item}|"
-            f"{info.get('descricao_item', '')}|"
-            f"{info.get('codigo_barra', '')}|"
-            f"" "|"  # COD_ANT_ITEM vazio
-            f"{unidade}|"
-            f"08|"  # TIPO_ITEM fixo
-            f"{info.get('cod_ncm', '')}|"
-            f"{info.get('ex_ipi', '')}|"
-            f"{info.get('cod_gen', '')}|"
-            f"{info.get('cod_lst', '')}|"
-            f"{info.get('aliq_icms', '')}|"
-            f"{limpar_valor(cest)}|"
-        )
-        registros_0200.append(linha_0200)
-        nome_arquivo_sped = os.path.basename(arquivos_filtrados[0])
-        registrar_origem("0200", "SPED", idx, f"código item {cod_item} no arquivo {nome_arquivo_sped}", origem_0200)
-    print(f"[INFO] Total de registros 0200 gerados: {len(registros_0200)}")
+    encontrados = 0
+    nao_encontrados = 0
+
+    for idx, cod_item in cod_itens_necessarios:
+        if cod_item in registros_dict:
+            info = registros_dict[cod_item]
+            unidade = info.get('unidade_inventario', '')
+            if unidade in ["PE#", "PÇ"]:
+                unidade = "PEC"
+            cest = info.get('cest', '')
+            linha_0200 = (
+                f"|0200|{cod_item}|"
+                f"{info.get('descricao_item', '')}|"
+                f"{info.get('codigo_barra', '')}|"
+                f"" "|"  # COD_ANT_ITEM vazio
+                f"{unidade}|"
+                f"08|"
+                f"{info.get('cod_ncm', '')}|"
+                f"{info.get('ex_ipi', '')}|"
+                f"{info.get('cod_gen', '')}|"
+                f"{info.get('cod_lst', '')}|"
+                f"{info.get('aliq_icms', '')}|"
+                f"{limpar_valor(cest)}|"
+            )
+            registros_0200.append(linha_0200)
+            registrar_origem("0200", "SPED", idx, f"código item {cod_item}", origem_0200)
+            encontrados += 1
+        else:
+            registrar_erro("0200", idx, "TODOS_SPEDs", f"Código {cod_item} não encontrado no 0200", log_destino=log_erros)
+            nao_encontrados += 1
+
+    print(f"[✓] Itens encontrados: {encontrados}")
+    print(f"[✗] Itens não encontrados: {nao_encontrados}")
 
     return registros_0200, origem_0200
 
