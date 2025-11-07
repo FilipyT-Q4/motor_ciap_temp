@@ -269,7 +269,7 @@ def gerar_0190(df_0190, registros_g140, arquivo_base):
 
     return registros_0190
 
-def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log_erros = None):
+def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log_erros=None):
     """
     Gera os registros 0500 com base no df_ciap ou SPED do mês anterior, conforme presença de G126.
 
@@ -280,29 +280,35 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
         mes_atual, ano_atual: Inteiros com o mês e ano do período atual do SPED sendo gerado.
 
     Retorna:
-        Lista com os registros 0500 formatados.
+        Lista com os registros 0500 formatados e lista de origem.
     """
     registros = []
+    origem_0500 = []
+    origem = "df_ciap"
+
+    if log_erros is None:
+        log_erros = []
 
     colunas_necessarias = ["dt_inc", "cod_ nat_cc", "ind_cta", "nível", "cod_cta", "nome_cta"]
-    origem = "df_ciap"
-    origem_0500 = []
-    log_erros = []
-    # CASO 1 – Itens novos => gerar com base no df_ciap
+
+    # CASO 1 – G126 existe: gerar com base no df_ciap
     if registros_g126:
         print("[INFO] G126 encontrado: gerando 0500 com base no df_ciap.")
+
         for col in colunas_necessarias:
             if col not in df_ciap.columns:
                 raise ValueError(f"Coluna obrigatória '{col}' ausente no df_ciap.")
 
-        df_limpo = df_ciap[colunas_necessarias].drop_duplicates()
+        # Filtra apenas itens ativados
+        df_filtrado = df_ciap[df_ciap["item ativado"].str.lower().str.strip() == "sim"]
 
-        for idx, row in df_limpo.iterrows():
+        # Gera todas as linhas com base nos itens
+        for idx, row in df_filtrado.iterrows():
             try:
                 dt_inclusao = pd.to_datetime(str(row["dt_inc"]).strip(), dayfirst=True).strftime("%d%m%Y")
             except Exception as e:
                 dt_inclusao = str(row["dt_inc"]).strip()
-                registrar_erro(origem=origem, linha=idx, arquivo="N/A", motivo=f"Data inválida: {e}")
+                registrar_erro(origem=origem, linha=idx, arquivo="N/A", motivo=f"Data inválida: {e}", log_destino=log_erros)
 
             linha = (
                 f"|0500|{dt_inclusao}|01|"
@@ -313,11 +319,11 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
                 f"{str(row['nome_cta']).strip()}|"
             )
             registros.append(linha)
-
-            # Registrar origem
             registrar_origem("0500", origem, idx, f"cod_cta: {row['cod_cta']}", origem_0500)
 
-        print(f"[INFO] Total de registros 0500 gerados com base no df_ciap: {len(registros)}")
+        # Remove duplicadas
+        registros = list(set(registros))
+        print(f"[INFO] Total de registros 0500 gerados com base no df_ciap (deduplicado): {len(registros)}")
         return registros, origem_0500
 
     # CASO 2 – Sem G126 => buscar dados no SPED do mês anterior
@@ -334,15 +340,15 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
         return [], []
 
     try:
-        dados_sped = extrair_0500_dados(arquivos_filtrados)
-        for idx, linha in enumerate(dados_sped):
-            registros.append(linha)
+        dados_sped_dict = extrair_0500_dados(arquivos_filtrados)
+        for idx, linha_0500 in enumerate(dados_sped_dict):
+            registros.append(linha_0500)
             registrar_origem("0500", "SPED anterior", idx, f"Arquivo: {os.path.basename(arquivos_filtrados[0])}", origem_0500)
     except Exception as e:
         registrar_erro("extrair_0500_dados", "-", arquivos_filtrados[0], str(e), log_destino=log_erros)
         print(f"[ERRO] Falha ao extrair dados 0500 do SPED anterior: {e}")
         return [], []
-    
+
     print(f"[INFO] Total de registros 0500 reaproveitados do SPED anterior: {len(registros)}")
     return registros, origem_0500
 

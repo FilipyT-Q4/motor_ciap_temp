@@ -233,16 +233,19 @@ def extrair_0150_dados(arquivos_sped):
 
 def extrair_0500_dados(arquivos_sped):
     """
-    Extrai os registros 0500 dos arquivos SPED informados e organiza por código da conta.
+    Extrai os registros 0500 dos arquivos SPED informados e organiza todos os registros encontrados,
+    permitindo códigos de conta repetidos, mas removendo duplicatas exatas.
 
     Parâmetros:
         arquivos_sped: Lista de caminhos para os arquivos SPED.
 
     Retorna:
-        Dicionário: { cod_cta: linha_0500_completa }
+        Lista de linhas completas do registro 0500 (sem duplicatas idênticas).
     """
-    dados_0500 = {}
-    padrao_0500 = re.compile(r"\|0500\|(\d{8})\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|")
+    registros_0500 = set()  # usamos set() para eliminar apenas duplicatas exatas
+    padrao_0500 = re.compile(
+        r"\|0500\|(\d{8})\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|"
+    )
 
     for arquivo in arquivos_sped:
         try:
@@ -251,27 +254,15 @@ def extrair_0500_dados(arquivos_sped):
                     if linha.startswith("|0500|"):
                         match = padrao_0500.match(linha.strip())
                         if match:
-                            (
-                                data,
-                                tipo_conta,
-                                indicador_cta,
-                                nivel_cta,
-                                cod_cta,
-                                nome_cta
-                            ) = match.groups()
-
-                            linha_formatada = (
-                                f"|0500|{data}|{tipo_conta}|{indicador_cta}|{nivel_cta}|{cod_cta}|{nome_cta}|"
-                            )
-
-                            # Garantir unicidade por código de conta
-                            if cod_cta not in dados_0500:
-                                dados_0500[cod_cta] = linha_formatada
+                            # monta a linha completa padronizada
+                            linha_formatada = "|0500|" + "|".join(match.groups()) + "|"
+                            registros_0500.add(linha_formatada)
         except Exception as e:
             print(f"[ERRO] Falha ao ler {arquivo}: {e}")
 
-    print(f"[INFO] Total de registros 0500 extraídos: {len(dados_0500)}")
-    return list(dados_0500.values())  # ⬅️ Corrigido para retornar lista (como esperado por gerar_0500)
+    registros_0500 = list(registros_0500)  # converte de volta para lista
+    print(f"[INFO] Total de registros 0500 extraídos (únicos): {len(registros_0500)}")
+    return registros_0500
 
 
 def extrair_0600_dados(arquivos_sped):
@@ -284,7 +275,7 @@ def extrair_0600_dados(arquivos_sped):
     Retorna:
         Lista com os registros 0600 únicos formatados.
     """
-    dados_0600 = {}
+    registros_0600 = set()
     padrao_0600 = re.compile(r"\|0600\|(\d{8})\|([^|]*)\|([^|]*)\|")
 
     for arquivo in arquivos_sped:
@@ -294,16 +285,16 @@ def extrair_0600_dados(arquivos_sped):
                     if linha.startswith("|0600|"):
                         match = padrao_0600.match(linha.strip())
                         if match:
-                            data, cod_cccus, nome_cccus = match.groups()
-                            linha_formatada = f"|0600|{data}|{cod_cccus}|{nome_cccus}|"
+                            linha_formatada = "|0600|" + "|".join(match.groups()) + "|"
+                            registros_0600.add(linha_formatada)
 
-                            if cod_cccus not in dados_0600:
-                                dados_0600[cod_cccus] = linha_formatada
+
         except Exception as e:
             print(f"[ERRO] Falha ao ler {arquivo}: {e}")
-
-    print(f"[INFO] Total de registros 0600 extraídos: {len(dados_0600)}")
-    return list(dados_0600.values())
+    
+    registros_0600 = list(registros_0600)
+    print(f"[INFO] Total de registros 0600 extraídos: {len(registros_0600)}")
+    return registros_0600
 
 
 
