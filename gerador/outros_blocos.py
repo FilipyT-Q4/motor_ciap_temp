@@ -215,19 +215,14 @@ def gerar_0190(df_0190, registros_g140, arquivo_base):
     e descrições obtidas do DataFrame df_0190. Evita repetir unidades já existentes
     no arquivo SPED base.
 
-    Parâmetros:
-        df_0190: DataFrame com colunas ['unidade', 'descrição'] (banco fixo).
-        registros_g140: Lista de strings com os registros G140.
-        arquivo_base: Caminho para o arquivo SPED base.
-
     Retorna:
-        Lista de strings no padrão |0190|Unidade|Descrição| (sem duplicatas).
+        Lista de strings no padrão |0190|Unidade|Descrição| (somente novas unidades).
     """
     unidades_g140 = set()
     registros_0190 = []
 
     # 1. Extrair unidades do G140
-    for idx, linha in enumerate(registros_g140):
+    for linha in registros_g140:
         partes = linha.strip().split("|")
         if len(partes) > 5:
             unidade = partes[5].strip().upper()
@@ -244,14 +239,12 @@ def gerar_0190(df_0190, registros_g140, arquivo_base):
                     if len(partes) >= 3:
                         unidade_existente = partes[2].strip().upper()
                         unidades_existentes.add(unidade_existente)
-                        registros_0190.append(linha.strip())  # manter os originais
+        print(f"[INFO] Unidades 0190 já presentes no SPED base: {len(unidades_existentes)}")
     except FileNotFoundError:
         print(f"[ERRO] Arquivo base '{arquivo_base}' não encontrado.")
-        return []
 
-    # 3. Gerar novos 0190 para as unidades do G140 que ainda não estão no arquivo
+    # 3. Gerar apenas os novos 0190
     novas_unidades = unidades_g140 - unidades_existentes
-
     for unidade in sorted(novas_unidades):
         linha_desc = df_0190[df_0190["unidade"].str.upper() == unidade]
         if linha_desc.empty:
@@ -263,9 +256,8 @@ def gerar_0190(df_0190, registros_g140, arquivo_base):
         registros_0190.append(registro)
 
     print(f"[INFO] Total de unidades G140: {len(unidades_g140)}")
-    print(f"[INFO] Já existentes no SPED base: {len(unidades_existentes)}")
-    print(f"[INFO] Novas unidades adicionadas: {len(novas_unidades)}")
-    print(f"[✓] Total final de registros 0190: {len(registros_0190)}")
+    print(f"[✓] Novas unidades adicionadas: {len(novas_unidades)}")
+    print(f"[✓] Total final de registros 0190 (somente novos): {len(registros_0190)}")
 
     return registros_0190
 
@@ -404,8 +396,6 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
             registrar_erro("extrair_0600_dados", "-", arquivos_filtrados[0], str(e), log_destino=log_erros)
         return [], []
 
-    # Garantia de retorno
-    return [], []
     
 
 def gerar_9900(

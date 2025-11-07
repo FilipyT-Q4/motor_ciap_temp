@@ -30,6 +30,10 @@ def gerar_txt_final_com_insercao(
                 i += 1
                 nova_estrutura.append(linhas_originais[i].strip())
             nova_estrutura.extend(registros_0150)
+        if linha.startswith("|0190|"):
+            while i + 1 < len(linhas_originais) and linhas_originais[i + 1].startswith("|0190|"):
+                i += 1
+                nova_estrutura.append(linhas_originais[i].strip())
             nova_estrutura.extend(registros_0190)
         # Inserir após último 0221
         elif linha.startswith("|0221|"):
