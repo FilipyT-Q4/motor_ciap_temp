@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, simpledialog, messagebox
 import pandas as pd
 import re
 
@@ -9,30 +9,52 @@ def normalizar_headers(df):
     )
     return df
 
-def selecionar_e_carregar_arquivo_excel(titulo, header):
+def selecionar_e_carregar_arquivo_excel(titulo):
     root = tk.Tk()
-    root.withdraw()
+    root.withdraw()  # Oculta a janela principal
+
+    # Seleção do arquivo
     caminho = filedialog.askopenfilename(
         title=titulo,
         filetypes=[("Planilhas Excel", "*.xlsx *.xls")]
     )
+
     if not caminho:
         print(f"Arquivo não selecionado: {titulo}")
         exit()
 
+    # Pergunta ao usuário a linha do cabeçalho
     try:
-        df = pd.read_excel(caminho, header= header)
-        df = normalizar_headers(df)
-        print(f"{titulo} carregado com sucesso.")
+        linha_header_usuario = simpledialog.askinteger(
+            "Cabeçalho da Planilha",
+            "Informe o número da linha onde estão os cabeçalhos (ex: 6):",
+            minvalue=1
+        )
+
+        if linha_header_usuario is None:
+            messagebox.showinfo("Cancelado", "Operação cancelada pelo usuário.")
+            exit()
+
+        header_index = linha_header_usuario - 1  # Corrige para índice zero-based
+
+    except Exception as e:
+        messagebox.showerror("Erro", f"Erro ao definir o cabeçalho: {e}")
+        exit()
+
+    try:
+        df = pd.read_excel(caminho, header=header_index)
+        df = normalizar_headers(df)  # Se estiver usando esta função
+        print(f"{titulo} carregado com sucesso com header na linha {linha_header_usuario}.")
         return df
+
     except Exception as e:
         print(f"Erro ao carregar {titulo}: {e}")
         exit()
 
 def carregar_planilhas_auxiliares():
-    df_ciap = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados CIAP", header = 5)
-    df_fator = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Fator CIAP", header = 0)
-    df_0190 = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados Reg 0190", header = 2)
+    df_ciap = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados CIAP")
+    df_fator = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Fator CIAP")
+    df_0190 = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados Reg 0190")
 
     return {
         "ciap": df_ciap,
