@@ -17,7 +17,13 @@ def gerar_txt_final_com_insercao(
 
     with open(arquivo_sped_original, "r", encoding="ISO-8859-1") as f:
         linhas_originais = f.readlines()
-
+    linhas_originais = [
+    linha for linha in linhas_originais
+    if not linha.startswith("|9900|")
+    and not linha.startswith("|9990|")
+    and not linha.startswith("|9999|")
+    and not linha.startswith("|9001|")
+]
     nova_estrutura = []
     i = 0
     while i < len(linhas_originais):
@@ -58,7 +64,8 @@ def gerar_txt_final_com_insercao(
         # Inserir novo 9900 após 1990
         elif linha.startswith("|1990|"):
             nova_estrutura.extend(registros_9900)
-
+            total_linhas_txt = len(nova_estrutura) + len(registros_9900) + 1  # +1 pelo próprio 9999
+            nova_estrutura.append(f"|9999|{total_linhas_txt}|")
         i += 1
 
     # Por fim, salvar o novo arquivo

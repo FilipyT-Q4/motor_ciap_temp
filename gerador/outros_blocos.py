@@ -470,3 +470,4 @@ def gerar_9900(
     print(f"[✓] Total final incluindo 9999: {total_registros + 1}")
 
     return registros_9900
+
