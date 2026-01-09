@@ -1,6 +1,7 @@
 # Arquivos compilados do Python
 *.pyc
-
+#txt
+.txt
 # Arquivos do Excel (tanto .xls quanto .xlsx)
 *.xls
 *.xlsx
@@ -9,3 +10,7 @@
 
 # .spec
 *.spec
+
+#pastas
+dist/
+build/

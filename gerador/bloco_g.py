@@ -242,14 +242,32 @@ def gerar_g125(df_ciap, mes, ano):
 
 
 
-def gerar_g126(df_fator, df_ciap, mes, ano):
-    registros = []
+def gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes, ano):
+    registros_g126_map = {}     # idx_item -> linha G126
+    registros_g126_lista = []   # lista simples (0500 / 0600)
     total_aprop = 0.0
 
-    # Filtra itens novos
-    df_novos = df_ciap[df_ciap["item novo"].astype(str).str.lower().str.strip() == "sim"]
+    # Apenas itens NOVOS
+    df_novos = df_ciap[
+        df_ciap["item novo"].astype(str).str.lower().str.strip() == "sim"
+    ]
+
+    # Criar lookup rápido pelo código do item SPED
+    lookup_item = {
+        str(row["cod_item_sped"]): idx
+        for idx, row in linhas_utilizadas.iterrows()
+    }
 
     for _, linha in df_novos.iterrows():
+        raw_cod_item = str(linha["código item sped"]).strip()
+        cod_item = raw_cod_item.zfill(18)
+
+        # 🔗 índice técnico do item (baseado no G125)
+        if cod_item not in lookup_item:
+            continue  # item novo mas não ativado → ignora com segurança
+
+        idx_item = lookup_item[cod_item]
+
         try:
             mes_ativ = linha["mês ativação"]
             if isinstance(mes_ativ, str):
@@ -272,25 +290,55 @@ def gerar_g126(df_fator, df_ciap, mes, ano):
             parcela_str = str(parcela).zfill(3)
 
             periodo_str = data_ini.strftime("%d%m%Y")
-            df_fator['período'] = df_fator['período'].astype(str).str.zfill(8)
+            df_fator["período"] = df_fator["período"].astype(str).str.zfill(8)
             linha_fator = df_fator[df_fator["período"] == periodo_str]
             if linha_fator.empty:
-                raise ValueError(f"período {periodo_str} não encontrado na Fator CIAP.")
+                raise ValueError(f"Período {periodo_str} não encontrado na Fator CIAP.")
 
             saidas_trib = float(linha_fator.iloc[0]["valor total saídas tributadas"])
             saidas_total = float(linha_fator.iloc[0]["valor total saídas"])
-            fator_aprop = (linha_fator.iloc[0]["fator de apropriação"])
+            fator_aprop = linha_fator.iloc[0]["fator de apropriação"]
+
             valor_parcela = str(linha["parcela 1/48"]).strip()
-            # Nome da coluna da PARCELA MENSAL: 'MM/YYYY' em lower()
             col_aprop = data_ini.strftime("%m/%Y").lower()
             valor_aprop = float(linha.get(col_aprop, 0.0))
-            registro = f"|G126|{data_ini_str}|{data_fim_str}|{parcela_str}|{format_decimal(valor_parcela)}|{format_decimal(saidas_trib)}|{format_decimal(saidas_total)}|{fator_aprop}|{format_decimal(valor_aprop)}|"
-            registros.append(registro)
+
+            linha_g126 = (
+                f"|G126|{data_ini_str}|{data_fim_str}|{parcela_str}|"
+                f"{format_decimal(valor_parcela)}|"
+                f"{format_decimal(saidas_trib)}|"
+                f"{format_decimal(saidas_total)}|"
+                f"{fator_aprop}|"
+                f"{format_decimal(valor_aprop)}|"
+            )
+
+            # 🔗 vínculo estrutural
+            registros_g126_map[idx_item] = linha_g126
+            registros_g126_lista.append(linha_g126)
             total_aprop += valor_aprop
+
             parcela += 1
             prox_data += relativedelta(months=1)
 
-    return registros, total_aprop
+    return registros_g126_map, registros_g126_lista, total_aprop
+
+def validar_g126_unico(bloco_g):
+    vistos = {}
+    erros = []
+
+    for idx, linha in enumerate(bloco_g):
+        if linha.startswith("|G126|"):
+            if linha in vistos:
+                erros.append(
+                    f"G126 reaproveitado nas linhas {vistos[linha]} e {idx}"
+                )
+            else:
+                vistos[linha] = idx
+
+    if erros:
+        raise ValueError(
+            "ERRO ESTRUTURAL CIAP – G126 duplicado:\n" + "\n".join(erros)
+        )
 
 def gerar_g130(df_utilizados, arquivos_sped,log_erros):
     """

@@ -3,7 +3,7 @@ from tkinter import messagebox
 from PIL import Image, ImageTk
 from pathlib import Path
 import webbrowser
-from gerador.bloco_g import gerar_g110, gerar_g125, gerar_g126, gerar_g130, gerar_g140, gerar_bloco_g_completo
+from gerador.bloco_g import gerar_g110, gerar_g125, gerar_g126, gerar_g130, gerar_g140, gerar_bloco_g_completo, validar_g126_unico
 from gerador.outros_blocos import gerar_0200, gerar_0300_0305, gerar_0190, gerar_0500, gerar_0600, gerar_9900, gerar_0150_completa
 from saida.valida_excel import gerar_excel_validacao, gerar_excel_erros
 from helpers import anexar_origem_registros
@@ -86,7 +86,7 @@ class Execucao(tk.Tk):
             df_0190 = self.planilhas["reg_0190"].copy()
             log_erros = []
             registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=self.mes, ano=self.ano)
-            registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, mes=self.mes, ano=self.ano)
+            registros_g126_map, registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes=self.mes, ano=self.ano)
             linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, mes=self.mes, ano=self.ano, outros_creditos=total_aprop)
             registros_g130 = gerar_g130(linhas_utilizadas, self.arquivos_sped,log_erros=log_erros)
             registros_g140 = gerar_g140(linhas_utilizadas, self.arquivos_sped,log_erros=log_erros)
@@ -98,7 +98,7 @@ class Execucao(tk.Tk):
                 registros_g140=registros_g140,
                 registros_g126=registros_g126
             )
-
+            
             registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, self.arquivos_sped, log_erros= log_erros)
             registros_0200_fmt = anexar_origem_registros(registros_0200, origem_0200)
 
@@ -161,7 +161,7 @@ class Execucao(tk.Tk):
                 registros_g140=registros_g140,
                 registros_g126=registros_g126
             )
-
+            validar_g126_unico(bloco_g=bloco_g)
             registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, self.arquivos_sped, log_erros=None)
             registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap, log_erros=None)
             registros_0150, origem_0150 = gerar_0150_completa(registros_g130, self.arquivos_sped)
