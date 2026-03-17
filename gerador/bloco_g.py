@@ -858,3 +858,4 @@ def validar_bloco_g(bloco_g, arquivo_base):
     })
 
     return resultados
+
