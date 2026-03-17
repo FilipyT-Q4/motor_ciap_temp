@@ -1,45 +1,52 @@
+import ttkbootstrap as tb
 import tkinter as tk
-from tkinter import PhotoImage
-from PIL import Image, ImageTk
-import os
+from PIL import Image, ImageTk, ImageOps
 from pathlib import Path
 
-IMGS = Path(__file__).parent.parent / "assets"
+ASSETS = Path(__file__).parent.parent / "assets"
 
-class HomeApp:
-    def __init__(self, root):
-        self.root = root
-        self.root.title("Motor CIAP")
-        self.root.geometry("973x724")
-        self.root.resizable(False, False)
+class HomeFrame(tb.Frame):
 
-        # ===== Fundo com imagem =====
-        bg_image = Image.open(IMGS / "home.png")
-        self.bg_photo = ImageTk.PhotoImage(bg_image)
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
 
-        self.canvas = tk.Canvas(self.root, width=800, height=600)
+        self.canvas = tk.Canvas(self, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
-        self.canvas.create_image(0, 0, image=self.bg_photo, anchor="nw")
 
-        # ===== Botãode iniciar =====
-        self.btn_iniciar = tk.Button(
-        self.root,
-        text="Iniciar",
-        font=("Arial", 12, "bold"),
-        bg="#FFFFFF",
-        fg="#002A5C",
-        borderwidth=0,
-        cursor="hand2",
-        activebackground="#CCCCCC",
-        command=self.abrir_inicio
-    )
+        self.bg_original = Image.open(ASSETS / "home.png")
 
-    # Posição abaixo do ícone (ajuste conforme imagem)
-        self.btn_iniciar.place(x=60, y=390, width=100, height=30)
+        self.bg_photo = None
+        self.bg_image_id = None
 
-    def abrir_inicio(self):
-        print("Abrindo próxima tela...")
-        self.root.destroy()  # Fecha a home
-        # Aqui você pode importar e abrir outra tela, como:
-        from .inicio import InicioApp
-        InicioApp().mainloop()
+        self.bind("<Configure>", self._resize_background)
+
+        # Botão iniciar (criado depois do resize)
+        self.btn_iniciar = tb.Button(
+            self,
+            text="Iniciar",
+            bootstyle="success",
+            command=lambda: controller.show_frame("InicioFrame")
+        )
+
+    def _resize_background(self, event):
+        largura = event.width
+        altura = event.height
+
+        imagem_redimensionada = ImageOps.fit(
+            self.bg_original,
+            (largura, altura),
+            Image.LANCZOS
+        )
+
+        self.bg_photo = ImageTk.PhotoImage(imagem_redimensionada)
+
+        if self.bg_image_id is None:
+            self.bg_image_id = self.canvas.create_image(
+                0, 0,
+                image=self.bg_photo,
+                anchor="nw"
+            )
+            self.canvas.create_window(120, 420, window=self.btn_iniciar)
+        else:
+            self.canvas.itemconfig(self.bg_image_id, image=self.bg_photo)

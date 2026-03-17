@@ -1,185 +1,591 @@
+import ttkbootstrap as tb
+from ttkbootstrap.constants import *
 import tkinter as tk
-from tkinter import messagebox
-from PIL import Image, ImageTk
+from PIL import Image, ImageTk, ImageOps
 from pathlib import Path
-import webbrowser
-from gerador.bloco_g import gerar_g110, gerar_g125, gerar_g126, gerar_g130, gerar_g140, gerar_bloco_g_completo, validar_g126_unico
-from gerador.outros_blocos import gerar_0200, gerar_0300_0305, gerar_0190, gerar_0500, gerar_0600, gerar_9900, gerar_0150_completa
-from saida.valida_excel import gerar_excel_validacao, gerar_excel_erros
-from helpers import anexar_origem_registros
+from tkinter import messagebox
+from gerador.bloco_g import *
+from gerador.outros_blocos import *
+from saida.valida_excel import *
 from saida.txt_entrega import gerar_txt_final_com_insercao
 
-# Caminho para assets
 ASSETS = Path(__file__).parent.parent / "assets"
 
-class Execucao(tk.Tk):
-    def __init__(self, planilhas, arquivos_sped, arquivo_base, mes, ano):
-        super().__init__()
-        self.title("Motor CIAP | Execução")
-        self.geometry("800x600")
-        self.resizable(False, False)
 
+class ExecucaoFrame(tb.Frame):
+
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
+
+        self.canvas = tk.Canvas(self, highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+
+        self.bg_original = Image.open(ASSETS / "execucao.png")
+
+        self.bg_photo = None
+        self.bg_image_id = None
+
+        self.bind("<Configure>", self._resize_background)
+
+        # =============================
+        # 🔵 BOTÕES (CRIADOS UMA VEZ)
+        # =============================
+
+        self.btn_excel = tb.Button(
+            self,
+            text="Gerar Excel",
+            bootstyle="primary",
+            command=self.executar_excel
+        )
+
+        self.btn_txt = tb.Button(
+            self,
+            text="Gerar TXT",
+            bootstyle="success",
+            command=self.executar_txt
+        )
+
+        self.btn_reprocessar = tb.Button(
+            self,
+            text="Reprocessar",
+            bootstyle="warning-outline",
+            command=self.reprocessar
+        )
+
+        self.btn_voltar = tb.Button(
+            self,
+            text="Voltar",
+            bootstyle="secondary-outline",
+            command=lambda: controller.show_frame("InicioFrame")
+        )
+
+        # =============================
+        # 🔵 CRIAR WINDOWS UMA VEZ
+        # =============================
+
+        self.win_excel = self.canvas.create_window(0, 0, window=self.btn_excel)
+        self.win_txt = self.canvas.create_window(0, 0, window=self.btn_txt)
+        self.win_reprocessar = self.canvas.create_window(0, 0, window=self.btn_reprocessar)
+        self.win_voltar = self.canvas.create_window(0, 0, window=self.btn_voltar)
+    def _resize_background(self, event):
+        largura = event.width
+        altura = event.height
+
+        imagem_redimensionada = ImageOps.fit(
+            self.bg_original,
+            (largura, altura),
+            Image.LANCZOS
+        )
+
+        self.bg_photo = ImageTk.PhotoImage(imagem_redimensionada)
+
+        if self.bg_image_id is None:
+            self.bg_image_id = self.canvas.create_image(
+                0, 0,
+                image=self.bg_photo,
+                anchor="nw"
+            )
+        else:
+            self.canvas.itemconfig(self.bg_image_id, image=self.bg_photo)
+
+        # 🔵 POSICIONAMENTO RESPONSIVO CORRETO
+
+        # Gerar Excel (abaixo do texto principal)
+        self.canvas.coords(
+            self.win_excel,
+            largura * 0.28,   # mais à esquerda
+            altura * 0.55     # acima do card
+        )
+
+        # 🟢 Gerar TXT (logo abaixo do card)
+        self.canvas.coords(
+            self.win_txt,
+            largura * 0.28,
+            altura * 0.88
+        )
+
+        # 🔶 Reprocessar (lado direito, centro do antigo segundo card)
+        self.canvas.coords(
+            self.win_reprocessar,
+            largura * 0.72,
+            altura * 0.65
+        )
+
+        # 🔶 Voltar (abaixo do reprocessar)
+        self.canvas.coords(
+            self.win_voltar,
+            largura * 0.72,
+            altura * 0.72
+        )
+
+    def set_dados(self, planilhas, arquivos_sped, arquivo_base, mes, ano):
         self.planilhas = planilhas
         self.arquivos_sped = arquivos_sped
         self.arquivo_base = arquivo_base
         self.mes = mes
         self.ano = ano
 
-        # ==== Layout da imagem de fundo ====
-        self.canvas = tk.Canvas(self, width=800, height=600, highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True)
+    def executar_excel(self):
+        if not self.planilhas:
+            messagebox.showwarning("Atenção", "Nenhum dado carregado.")
+            return
 
-        bg_image = Image.open(ASSETS / "execucao.png")
-        self.bg_photo = ImageTk.PhotoImage(bg_image)
-        self.canvas.create_image(0, 0, image=self.bg_photo, anchor="nw")
-
-        # ==== Botão: Gerar excel de validação ====
-        btn_validacao = tk.Button(
-            self,
-            text="📥  Gerar excel de validação",
-            font=("Helvetica", 12, "bold"),
-            bg="#3346a0",
-            fg="white",
-            relief="flat",
-            padx=12,
-            pady=4,
-            command=self.gerar_excel_validacao,
-            cursor="hand2"
-        )
-        self.canvas.create_window(60, 320, anchor="nw", window=btn_validacao)
-
-        btn_txt = tk.Button(
-            self,
-            text="📄",
-            font=("Helvetica", 12, "bold"),
-            bg="#3346a0",
-            fg="white",
-            relief="flat",
-            padx=16,
-            pady=8,
-            command=self.gerar_txt_final,
-            cursor="hand2"
-        )
-        self.canvas.create_window(140, 500, anchor="nw", window=btn_txt)
-
-        btn_ticket = tk.Button(
-            self,
-            text="!",
-            font=("Helvetica", 12, "bold"),
-            bg="#3346a0",
-            fg="white",
-            relief="flat",
-            padx=16,
-            pady=8,
-           command=self.abrir_url,
-            cursor="hand2"
-        )
-        self.canvas.create_window(500, 500, anchor="nw", window=btn_ticket)
-
-    def abrir_url(self):
-            webbrowser.open("https://forms.office.com/r/ccNqvLwsVe")
-
-    def gerar_excel_validacao(self):
         try:
             df_ciap = self.planilhas["ciap"].copy()
             df_fator = self.planilhas["fator"].copy()
             df_0190 = self.planilhas["reg_0190"].copy()
-            log_erros = []
-            registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=self.mes, ano=self.ano)
-            registros_g126_map, registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes=self.mes, ano=self.ano)
-            linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, mes=self.mes, ano=self.ano, outros_creditos=total_aprop)
-            registros_g130 = gerar_g130(linhas_utilizadas, self.arquivos_sped,log_erros=log_erros)
-            registros_g140 = gerar_g140(linhas_utilizadas, self.arquivos_sped,log_erros=log_erros)
 
-            bloco_g = gerar_bloco_g_completo(
-                registros_g110=linha_g110,
-                registros_g125=registros_g125,
+            log_erros = []
+
+            # ============================
+            # Separação de itens
+            # ============================
+
+            df_novos = df_ciap[
+                df_ciap["item novo"].astype(str).str.strip().str.lower() == "sim"
+            ]
+
+            df_nao_novos = df_ciap[
+                df_ciap["item novo"].astype(str).str.strip().str.lower() != "sim"
+            ]
+
+            # ==========================================================
+            # 🔵 NÃO NOVOS
+            # ==========================================================
+
+            registros_g125_nao, linhas_nao = gerar_g125(
+                df_nao_novos,
+                mes=self.mes,
+                ano=self.ano,
+                modo="nao_novo"
+            )
+
+            g110_nao = gerar_g110(
+                registros_g125_nao,
+                df_fator,
+                df_ciap,
+                linhas_nao,
+                mes=self.mes,
+                ano=self.ano,
+                outros_creditos=0,
+                modo="nao_novo"
+            )
+
+            bloco_g_nao_novos = gerar_bloco_g_completo(
+                registros_g110=g110_nao,
+                registros_g125=registros_g125_nao,
+                registros_g130=[],
+                registros_g140=[],
+                registros_g126_map={}
+            )
+
+            # ==========================================================
+            # 🔵 NOVOS
+            # ==========================================================
+
+            registros_g125_novo, linhas_novo = gerar_g125(
+                df_novos,
+                mes=self.mes,
+                ano=self.ano,
+                modo="novo"
+            )
+
+            registros_g126_map = {}
+            registros_g126_lista = []
+            total_aprop = 0
+            registros_g130 = []
+            registros_g140 = []
+
+            if not df_novos.empty:
+
+                registros_g126_map, registros_g126_lista, total_aprop = gerar_g126(
+                    df_fator,
+                    df_novos,
+                    linhas_novo,
+                    mes=self.mes,
+                    ano=self.ano
+                )
+
+                registros_g130 = gerar_g130(
+                    linhas_novo,
+                    self.arquivos_sped,
+                    log_erros=log_erros
+                )
+
+                registros_g140 = gerar_g140(
+                    linhas_novo,
+                    self.arquivos_sped,
+                    log_erros=log_erros
+                )
+
+            g110_novo = gerar_g110(
+                registros_g125_novo,
+                df_fator,
+                df_ciap,
+                linhas_novo,
+                mes=self.mes,
+                ano=self.ano,
+                outros_creditos=total_aprop,
+                modo="novo"
+            )
+
+            bloco_g_novos = gerar_bloco_g_completo(
+                registros_g110=g110_novo,
+                registros_g125=registros_g125_novo,
                 registros_g130=registros_g130,
                 registros_g140=registros_g140,
-                registros_g126=registros_g126
+                registros_g126_map=registros_g126_map
             )
+
+            # ==========================================================
+            # 🔵 CONSOLIDADO
+            # ==========================================================
+
+            g110_consolidado = consolidar_g110(
+                g110_nao,
+                g110_novo
+            )
+
+            bloco_g_completo = gerar_bloco_g_consolidado(
+                g110_consolidado=g110_consolidado,
+                registros_g125_nao_novos=registros_g125_nao,
+                registros_g125_novos=registros_g125_novo,
+                registros_g126_map=registros_g126_map,
+                registros_g130=registros_g130,
+                registros_g140=registros_g140
+            )
+            validacao = validar_bloco_g(
+                bloco_g_completo,
+                self.arquivo_base
+            )
+
+            df_validacao = pd.DataFrame(validacao)
+
             
-            registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, self.arquivos_sped, log_erros= log_erros)
-            registros_0200_fmt = anexar_origem_registros(registros_0200, origem_0200)
+            # ==========================================================
+            # 🔵 ACUMULADORES PARA OUTROS BLOCOS
+            # ==========================================================
 
-            registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap,log_erros)
-            registros_0300_fmt = anexar_origem_registros([r for r in registros_0300_0305 if r.startswith("|0300|")], origem_0300)
-            registros_0305_fmt = anexar_origem_registros([r for r in registros_0300_0305 if r.startswith("|0305|")], origem_0305)
-            registros_0300_0305_fmt = registros_0300_fmt + registros_0305_fmt
+            linhas_utilizadas_total = pd.concat(
+                [linhas_nao, linhas_novo],
+                ignore_index=True
+            )
 
-            registros_0150, origem_0150 = gerar_0150_completa(registros_g130, self.arquivos_sped)
-            registros_0150_fmt = anexar_origem_registros(registros_0150, origem_0150)
+            registros_g130_total = registros_g130
+            registros_g140_total = registros_g140
+            registros_g126_total = registros_g126_lista
 
-            registros_0190 = gerar_0190(df_0190, registros_g140, self.arquivo_base)
+            # ==========================================================
+            # 🔵 DEMAIS BLOCOS
+            # ==========================================================
 
-            registros_0500, origem_0500 = gerar_0500(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano, log_erros= log_erros)
-            registros_0500_fmt = anexar_origem_registros(registros_0500, origem_0500)
+            registros_0200, _ = gerar_0200(
+                linhas_utilizadas_total,
+                self.arquivos_sped,
+                log_erros=log_erros
+            )
 
-            registros_0600, origem_0600 = gerar_0600(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano)
-            registros_0600_fmt = anexar_origem_registros(registros_0600, origem_0600)
+            registros_0300_0305, _, _ = gerar_0300_0305(
+                linhas_utilizadas_total,
+                df_ciap,
+                log_erros
+            )
 
-            registros_9900 = gerar_9900(bloco_g, registros_0200, registros_0300_0305, registros_0150, registros_0190, registros_0500, registros_0600, self.arquivos_sped, mes=self.mes, ano=self.ano)
+            registros_0150, _ = gerar_0150_completa(
+                registros_g130_total,
+                self.arquivos_sped
+            )
+
+            registros_0190 = gerar_0190(
+                df_0190,
+                registros_g140_total,
+                self.arquivo_base
+            )
+
+            registros_0500, _ = gerar_0500(
+                df_ciap,
+                self.arquivos_sped,
+                registros_g126_total,
+                mes_atual=self.mes,
+                ano_atual=self.ano,
+                log_erros=log_erros
+            )
+
+            registros_0600, _ = gerar_0600(
+                df_ciap,
+                self.arquivos_sped,
+                registros_g126_total,
+                mes_atual=self.mes,
+                ano_atual=self.ano
+            )
+
+            registros_9900 = gerar_9900(
+                bloco_g_completo,
+                registros_0200,
+                registros_0300_0305,
+                registros_0150,
+                registros_0190,
+                registros_0500,
+                registros_0600,
+                self.arquivos_sped,
+                mes=self.mes,
+                ano=self.ano
+            )
+
+            # ==========================================================
+            # 🔵 EXPORTAÇÃO
+            # ==========================================================
 
             registros_dict = {
-                "Bloco_G": bloco_g,
-                "0200": registros_0200_fmt,
-                "0300_0305": registros_0300_0305_fmt,
-                "0150": registros_0150_fmt,
+                "Bloco_G_Nao_Novos": bloco_g_nao_novos,
+                "Bloco_G_Novos": bloco_g_novos,
+                "Bloco_G_Completo": bloco_g_completo,
+                "0200": registros_0200,
+                "0300_0305": registros_0300_0305,
+                "0150": registros_0150,
                 "0190": registros_0190,
-                "0500": registros_0500_fmt,
-                "0600": registros_0600_fmt,
+                "0500": registros_0500,
+                "0600": registros_0600,
                 "9900": registros_9900,
+                "Validação": df_validacao
             }
 
             gerar_excel_validacao("saida_validacao.xlsx", registros_dict)
             gerar_excel_erros(log_erros, nome_arquivo="saida_erros.xlsx")
 
-
-            if log_erros:
-                messagebox.showwarning("Aviso", f"Excel de validação gerado com {len(log_erros)} erro(s). Veja 'saida_erros.xlsx'.")
-            else:
-                messagebox.showinfo("Sucesso", "Excel de validação gerado sem erros!")
+            messagebox.showinfo("Sucesso", "Excel de validação gerado com sucesso!")
 
         except Exception as e:
             messagebox.showerror("Erro ao gerar excel", str(e))
-    def gerar_txt_final(self):
+
+            self.status.config(text="Excel gerado com sucesso!")
+            messagebox.showinfo("Sucesso", "Excel gerado com sucesso!")
+
+        except Exception as e:
+            messagebox.showerror("Erro", str(e))
+
+        
+
+    def executar_txt(self):
+        if not self.planilhas:
+            messagebox.showwarning("Atenção", "Nenhum dado carregado.")
+            return
+
+
         try:
             df_ciap = self.planilhas["ciap"].copy()
             df_fator = self.planilhas["fator"].copy()
             df_0190 = self.planilhas["reg_0190"].copy()
 
-            registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=self.mes, ano=self.ano)
-            registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, mes=self.mes, ano=self.ano)
-            linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, mes=self.mes, ano=self.ano, outros_creditos=total_aprop)
-            registros_g130 = gerar_g130(linhas_utilizadas, self.arquivos_sped, log_erros= None)
-            registros_g140 = gerar_g140(linhas_utilizadas, self.arquivos_sped, log_erros= None)
+            log_erros = []
 
-            bloco_g = gerar_bloco_g_completo(
-                registros_g110=linha_g110,
-                registros_g125=registros_g125,
-                registros_g130=registros_g130,
-                registros_g140=registros_g140,
-                registros_g126=registros_g126
+            # ============================
+            # Separação de itens
+            # ============================
+
+            df_novos = df_ciap[
+                df_ciap["item novo"].astype(str).str.strip().str.lower() == "sim"
+            ]
+
+            df_nao_novos = df_ciap[
+                df_ciap["item novo"].astype(str).str.strip().str.lower() != "sim"
+            ]
+
+            # ==========================================================
+            # 🔵 NÃO NOVOS
+            # ==========================================================
+
+            registros_g125_nao, linhas_nao = gerar_g125(
+                df_nao_novos,
+                mes=self.mes,
+                ano=self.ano,
+                modo="nao_novo"
             )
-            validar_g126_unico(bloco_g=bloco_g)
-            registros_0200, origem_0200 = gerar_0200(linhas_utilizadas, self.arquivos_sped, log_erros=None)
-            registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap, log_erros=None)
-            registros_0150, origem_0150 = gerar_0150_completa(registros_g130, self.arquivos_sped)
-            registros_0190 = gerar_0190(df_0190, registros_g140, self.arquivo_base)
-            registros_0500, origem_0500 = gerar_0500(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano, log_erros=None)
-            registros_0600, origem_0600 = gerar_0600(df_ciap, self.arquivos_sped, registros_g126, mes_atual=self.mes, ano_atual=self.ano)
-            registros_9900 = gerar_9900(bloco_g, registros_0200, registros_0300_0305, registros_0150, registros_0190, registros_0500, registros_0600, self.arquivos_sped, mes=self.mes, ano=self.ano)
 
+            g110_nao = gerar_g110(
+                registros_g125_nao,
+                df_fator,
+                df_ciap,
+                linhas_nao,
+                mes=self.mes,
+                ano=self.ano,
+                outros_creditos=0,
+                modo="nao_novo"
+            )
 
-            gerar_txt_final_com_insercao(nome_arquivo_txt= f'SPED_{self.ano}_{self.mes}_P&K_ARAXA_BLOCO_G', arquivo_sped_original= self.arquivo_base, registros_0150=registros_0150,
-            registros_0190=registros_0190,
-            registros_0200=registros_0200,
-            registros_0300_0305=registros_0300_0305,
-            registros_0500=registros_0500,
-            registros_0600=registros_0600,
-            bloco_g=bloco_g,
-            registros_9900=registros_9900
-        )
+            # ==========================================================
+            # 🔵 NOVOS
+            # ==========================================================
+
+            registros_g125_novo, linhas_novo = gerar_g125(
+                df_novos,
+                mes=self.mes,
+                ano=self.ano,
+                modo="novo"
+            )
+
+            registros_g126_map = {}
+            registros_g126_lista = []
+            total_aprop = 0
+            registros_g130 = []
+            registros_g140 = []
+
+            if not df_novos.empty:
+
+                registros_g126_map, registros_g126_lista, total_aprop = gerar_g126(
+                    df_fator,
+                    df_novos,
+                    linhas_novo,
+                    mes=self.mes,
+                    ano=self.ano
+                )
+
+                registros_g130 = gerar_g130(
+                    linhas_novo,
+                    self.arquivos_sped
+                )
+
+                registros_g140 = gerar_g140(
+                    linhas_novo,
+                    self.arquivos_sped
+                )
+
+            g110_novo = gerar_g110(
+                registros_g125_novo,
+                df_fator,
+                df_ciap,
+                linhas_novo,
+                mes=self.mes,
+                ano=self.ano,
+                outros_creditos=total_aprop,
+                modo="novo"
+            )
+
+            # ==========================================================
+            # 🔵 CONSOLIDA G110
+            # ==========================================================
+
+            g110_consolidado = consolidar_g110(
+                g110_nao,
+                g110_novo
+            )
+
+            # ==========================================================
+            # 🔵 MONTA BLOCO COMPLETO
+            # ==========================================================
+
+            bloco_g_completo = gerar_bloco_g_consolidado(
+                g110_consolidado=g110_consolidado,
+                registros_g125_nao_novos=registros_g125_nao,
+                registros_g125_novos=registros_g125_novo,
+                registros_g126_map=registros_g126_map,
+                registros_g130=registros_g130,
+                registros_g140=registros_g140
+            )
+
+            # ==========================================================
+            # 🔵 ACUMULADORES PARA OUTROS BLOCOS
+            # ==========================================================
+
+            linhas_utilizadas_total = pd.concat(
+                [linhas_nao, linhas_novo],
+                ignore_index=True
+            )
+
+            registros_g130_total = registros_g130
+            registros_g140_total = registros_g140
+            registros_g126_total = registros_g126_lista
+
+            # ==========================================================
+            # 🔵 DEMAIS REGISTROS
+            # ==========================================================
+
+            registros_0200, _ = gerar_0200(
+                linhas_utilizadas_total,
+                self.arquivos_sped
+            )
+
+            registros_0300_0305, _, _ = gerar_0300_0305(
+                linhas_utilizadas_total,
+                df_ciap
+            )
+
+            registros_0150, _ = gerar_0150_completa(
+                registros_g130_total,
+                self.arquivos_sped
+            )
+
+            registros_0190 = gerar_0190(
+                df_0190,
+                registros_g140_total,
+                self.arquivo_base
+            )
+
+            registros_0500, _ = gerar_0500(
+                df_ciap,
+                self.arquivos_sped,
+                registros_g126_total,
+                mes_atual=self.mes,
+                ano_atual=self.ano
+            )
+
+            registros_0600, _ = gerar_0600(
+                df_ciap,
+                self.arquivos_sped,
+                registros_g126_total,
+                mes_atual=self.mes,
+                ano_atual=self.ano
+            )
+
+            registros_9900 = gerar_9900(
+                bloco_g_completo,
+                registros_0200,
+                registros_0300_0305,
+                registros_0150,
+                registros_0190,
+                registros_0500,
+                registros_0600,
+                self.arquivos_sped,
+                mes=self.mes,
+                ano=self.ano
+            )
+
+            # ==========================================================
+            # 🔵 GERA TXT FINAL
+            # ==========================================================
+
+            gerar_txt_final_com_insercao(
+                nome_arquivo_txt=f"SPED_{self.ano}_{self.mes}_P&K_ARAXA_BLOCO_G",
+                arquivo_sped_original=self.arquivo_base,
+                registros_0150=registros_0150,
+                registros_0190=registros_0190,
+                registros_0200=registros_0200,
+                registros_0300_0305=registros_0300_0305,
+                registros_0500=registros_0500,
+                registros_0600=registros_0600,
+                bloco_g=bloco_g_completo,
+                registros_9900=registros_9900
+            )
+
             messagebox.showinfo("Sucesso", "Arquivo TXT gerado com sucesso!")
+
         except Exception as e:
             messagebox.showerror("Erro ao gerar txt", str(e))
+
+        except Exception as e:
+            messagebox.showerror("Erro", str(e))
+
+       
+
+    def reprocessar(self):
+        confirmar = messagebox.askyesno(
+            "Reprocessar",
+            "Deseja iniciar uma nova execução?"
+        )
+
+        if confirmar:
+            self.planilhas = None
+            self.arquivos_sped = None
+            self.arquivo_base = None
+            self.controller.show_frame("InicioFrame")

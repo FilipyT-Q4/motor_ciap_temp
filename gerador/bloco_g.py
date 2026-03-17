@@ -117,54 +117,112 @@ def parse_data_brasileira(data_str):
     return datetime(ano, mes, dia)
 
 
-def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano, outros_creditos=0):
-    # === Datas Inicial e Final ===
+def gerar_g110(
+    registros_g125,
+    df_fator,
+    df_ciap,
+    linhas_utilizadas,
+    mes,
+    ano,
+    outros_creditos=0,
+    modo="novo"
+):
+
+    from datetime import datetime, timedelta
+    import pandas as pd
+    import unicodedata
+
+    # ==============================
+    # 📅 Datas
+    # ==============================
+
     data_ini = f"01{mes:02d}{ano}"
     ultimo_dia = (datetime(ano, mes % 12 + 1, 1) - timedelta(days=1)).day
     data_fim = f"{ultimo_dia:02d}{mes:02d}{ano}"
 
-    # === Somatórios G125 ===
+    # ==============================
+    # 📊 Somatórios G125
+    # ==============================
+
     saldo_inicial = 0
     soma_parcelas = 0
 
     for linha in registros_g125:
-        partes = linha.split('|')
-        if len(partes) < 11:
-            continue
+        if linha.startswith("|G125|") and "|BA|" not in linha:
 
-        tipo_mov = partes[4].strip()
-        cod_parcela = partes[9].strip().zfill(3)
-        parcela_valor = parse_float(partes[10])
-        soma_parcelas += parcela_valor
+            partes = linha.split("|")
 
-        if tipo_mov == 'SI' and cod_parcela == '048':
-            icms = parse_float(partes[5])
-            frete = parse_float(partes[7])
-            difal = parse_float(partes[8])
-            saldo_inicial += icms + frete + difal + parcela_valor
-    # === Leitura e filtro da planilha Fator CIAP ===
-    df_fator["período"] = pd.to_datetime(df_fator["período"], format="%d%m%Y", errors="coerce")
-    linha_fator = df_fator[
-        (df_fator["período"].dt.month == mes) &
-        (df_fator["período"].dt.year == ano)
+            valor_icms_proprio = float(partes[5].replace(",", "."))
+            valor_icms_st = float(partes[6].replace(",", "."))
+            valor_frete = float(partes[7].replace(",", "."))
+            valor_difal = float(partes[8].replace(",", "."))
+            valor_parcela = float(partes[10].replace(",", "."))
+
+            if modo == "nao_novo":
+                saldo_inicial += (
+                    valor_icms_proprio +
+                    valor_icms_st +
+                    valor_frete +
+                    valor_difal
+                )
+
+            soma_parcelas += valor_parcela
+
+    # ==============================
+    # 📈 Fator CIAP
+    # ==============================
+
+    df_fator_local = df_fator.copy()
+
+    df_fator_local["período"] = (
+        df_fator_local["período"]
+        .astype(str)
+        .str.strip()
+        .str.zfill(8)
+    )
+
+    df_fator_local["período"] = pd.to_datetime(
+        df_fator_local["período"],
+        format="%d%m%Y",
+        errors="coerce"
+    )
+
+    linha_fator = df_fator_local[
+        (df_fator_local["período"].dt.month == mes) &
+        (df_fator_local["período"].dt.year == ano)
     ]
 
     if linha_fator.empty:
-        raise ValueError(f"Período {mes:02d}/{ano} não encontrado na planilha Fator CIAP")
+        raise ValueError(
+            f"Período {mes:02d}/{ano} não encontrado na planilha Fator CIAP"
+        )
 
     def to_float_br(valor):
-        return float(str(valor).strip().replace(',', '.'))
+        return float(str(valor).strip().replace(",", "."))
 
-    v_saida_trib = to_float_br(linha_fator.iloc[0]["valor total saídas tributadas"])
-    v_saida_total = to_float_br(linha_fator.iloc[0]["valor total saídas"])
-    fator_aprop = to_float_br(linha_fator.iloc[0]["fator de apropriação"])
+    v_saida_trib = to_float_br(
+        linha_fator.iloc[0]["valor total saídas tributadas"]
+    )
 
-    # === Localização da coluna de Valor Recorrente (tratando variações) ===
+    v_saida_total = to_float_br(
+        linha_fator.iloc[0]["valor total saídas"]
+    )
+
+    fator_aprop = to_float_br(
+        linha_fator.iloc[0]["fator de apropriação"]
+    )
+
+    # ==============================
+    # 💰 Valor ICMS apropriado
+    # ==============================
+
     def normalizar(texto):
         if pd.isna(texto):
             return ""
-        texto = str(texto).replace('\n', ' ').strip()
-        texto = unicodedata.normalize('NFKD', texto).encode('ASCII', 'ignore').decode('utf-8')
+        texto = str(texto).replace("\n", " ").strip()
+        texto = unicodedata.normalize(
+            "NFKD", texto
+        ).encode("ASCII", "ignore").decode("utf-8")
         return texto.lower()
 
     MESES_PT = {
@@ -174,16 +232,35 @@ def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano, outros_creditos=0):
     }
 
     col_credito = f"valor recorrente ({MESES_PT[mes]}/{str(ano)[2:]})"
+
     col_recorrente = [
         c for c in df_ciap.columns
         if normalizar(col_credito) in normalizar(c)
     ]
 
     if not col_recorrente:
-        raise ValueError(f"Coluna para '{col_credito}' não encontrada na Base CIAP")
+        raise ValueError(
+            f"Coluna para '{col_credito}' não encontrada na Base CIAP"
+        )
 
-    v_icms_aprop = df_ciap[col_recorrente[0]].fillna(0).sum()
+    codigos_utilizados = set(linhas_utilizadas["cod_item_sped"])
 
+    df_filtrado = df_ciap[
+        df_ciap["código item sped"]
+        .astype(str)
+        .str.zfill(18)
+        .isin(codigos_utilizados)
+    ]
+
+    v_icms_aprop = (
+        df_filtrado[col_recorrente[0]]
+        .fillna(0)
+        .sum()
+    )
+
+    # ==============================
+    # 🧾 Retorno formatado
+    # ==============================
 
     return (
         f"|G110|{data_ini}|{data_fim}|"
@@ -195,126 +272,216 @@ def gerar_g110(registros_g125, df_fator, df_ciap, mes, ano, outros_creditos=0):
         f"{format_valor(v_icms_aprop)}|"
         f"{format_valor(outros_creditos)}|"
     )
+def consolidar_g110(g110_nao_novo, g110_novo):
 
-def gerar_g125(df_ciap, mes, ano):
+    p1 = g110_nao_novo.split("|")
+    p2 = g110_novo.split("|")
+
+    def to_float(v):
+        return float(v.replace(",", "."))
+
+    saldo_inicial = to_float(p1[4]) + to_float(p2[4])
+    soma_parcelas = to_float(p1[5]) + to_float(p2[5])
+    v_saida_trib = to_float(p1[6])  # igual para ambos
+    v_saida_total = to_float(p1[7])
+    fator = p1[8]
+    v_icms_aprop = to_float(p1[9]) + to_float(p2[9])
+    outros_creditos = to_float(p1[10]) + to_float(p2[10])
+
+    return (
+        f"|G110|{p1[2]}|{p1[3]}|"
+        f"{format_valor(saldo_inicial)}|"
+        f"{format_valor(soma_parcelas)}|"
+        f"{format_valor(v_saida_trib)}|"
+        f"{format_valor(v_saida_total)}|"
+        f"{str(fator).replace('.', ',')}|"
+        f"{format_valor(v_icms_aprop)}|"
+        f"{format_valor(outros_creditos)}|"
+    )
+
+
+def gerar_g125(df_ciap, mes, ano, modo="novo"):
     registros = []
     linhas_utilizadas = []
     data_mov = f"01{mes:02d}{ano}"
 
-    # Filtra apenas os itens ativados
     ativados = df_ciap[df_ciap["item ativado"].str.lower() == "sim"]
 
-    for idx, row in ativados.iterrows():
+    for _, row in ativados.iterrows():
+
+        # 🔒 regra nova: ignorar itens encerrados
+        if str(row.get("parcelas restantes", "")).lower() == "encerrado":
+            continue
+
         raw_cod_item = str(row["código item sped"]).strip()
-        cod_item = str(raw_cod_item).zfill(18)
+        cod_item = raw_cod_item.zfill(18)
+
         icms_proprio = row.get("valor icms nota fiscal", 0)
-        icms_st = 0  # sempre zero
         frete = row.get("valor do frete", 0)
         difal = row.get("valor do difal", 0)
-        parcela_num = str(row.get("parcela número", "0")).zfill(3)
+        parcela_num = f"{int(float(row.get('parcela número', 0))):03d}"
         valor_parcela = row.get("parcela 1/48", 0)
 
-        tipo_mov = "SI" if parcela_num == "048" else "IM"
+        # 🔵 diferença estrutural aqui
+        if modo == "novo":
+            tipo_mov = "IM"
+            icms_st = row.get("valor do icms st", 0)
+        else:
+            tipo_mov = "SI"
+            icms_st = row.get("valor do icms st", 0)
 
         linha_g125 = (
             f"|G125|{cod_item}|{data_mov}|{tipo_mov}|"
-            f"{format_valor(icms_proprio)}|{format_valor(icms_st)}|"
-            f"{format_valor(frete)}|{format_valor(difal)}|"
-            f"{parcela_num}|{format_valor(valor_parcela)}|"
+            f"{format_valor(icms_proprio)}|"
+            f"{format_valor(icms_st)}|"
+            f"{format_valor(frete)}|"
+            f"{format_valor(difal)}|"
+            f"{parcela_num}|"
+            f"{format_valor(valor_parcela)}|"
         )
+
         registros.append(linha_g125)
+
         row_dict = row.to_dict()
         row_dict["data_mov"] = data_mov
-        row_dict["tipo_mov"] = tipo_mov
         row_dict["cod_item_sped"] = cod_item
+        row_dict["tipo_mov"] = tipo_mov
         linhas_utilizadas.append(row_dict)
 
-        # Se SI, gerar linha BA
-        if tipo_mov == "SI":
+        # 🔵 BA só existe no não novo quando parcela 048
+        if  parcela_num == "048":
             linha_ba = (
-                f"|G125|{cod_item}|{data_mov}|BA|0|0|0|0,0|000|0|"
+                f"|G125|{cod_item}|{data_mov}|BA|0|0|0|0|000|0|"
             )
             registros.append(linha_ba)
 
-    df_utilizados = pd.DataFrame(linhas_utilizadas)
-    print(f"[INFO] G125: {len(registros)} registros gerados para {len(df_utilizados)} linhas utilizadas.")
-    return registros, df_utilizados
+    return registros, pd.DataFrame(linhas_utilizadas)
 
 
 
 def gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes, ano):
-    registros_g126_map = {}     # idx_item -> linha G126
-    registros_g126_lista = []   # lista simples (0500 / 0600)
+    """
+    Gera os registros G126 para itens NOVOS.
+    Blindado contra problemas de formatação do campo 'período'.
+    """
+
+    registros_g126_map = {}   # idx_item -> lista de G126
+    registros_g126_lista = []
     total_aprop = 0.0
 
-    # Apenas itens NOVOS
+    # ==============================
+    # Normalização segura do período
+    # ==============================
+    df_fator_local = df_fator.copy()
+
+    # Se já for datetime, não reconverte
+    if not pd.api.types.is_datetime64_any_dtype(df_fator_local["período"]):
+        df_fator_local["período"] = (
+            df_fator_local["período"]
+            .astype(str)
+            .str.replace(r"\.0$", "", regex=True)
+            .str.strip()
+            .str.zfill(8)
+        )
+
+        df_fator_local["período"] = pd.to_datetime(
+            df_fator_local["período"],
+            format="%d%m%Y",
+            errors="coerce"
+        )
+
+    # Remove linhas inválidas
+    df_fator_local = df_fator_local.dropna(subset=["período"])
+
+    # ==============================
+    # Filtrar apenas itens novos
+    # ==============================
     df_novos = df_ciap[
         df_ciap["item novo"].astype(str).str.lower().str.strip() == "sim"
     ]
 
-    # Criar lookup rápido pelo código do item SPED
+    # Mapeamento cod_item -> índice técnico do G125
     lookup_item = {
         str(row["cod_item_sped"]): idx
         for idx, row in linhas_utilizadas.iterrows()
     }
 
     for _, linha in df_novos.iterrows():
+
         raw_cod_item = str(linha["código item sped"]).strip()
         cod_item = raw_cod_item.zfill(18)
 
-        # 🔗 índice técnico do item (baseado no G125)
         if cod_item not in lookup_item:
-            continue  # item novo mas não ativado → ignora com segurança
+            continue
 
         idx_item = lookup_item[cod_item]
 
+        # ==============================
+        # Data de ativação
+        # ==============================
         try:
             mes_ativ = linha["mês ativação"]
+
             if isinstance(mes_ativ, str):
                 dt_inicio = pd.to_datetime("01/" + mes_ativ, format="%d/%m/%Y")
             else:
                 dt_inicio = pd.Timestamp(mes_ativ).replace(day=1)
-        except Exception as e:
-            print(f"[ERRO] Mês Ativação inválido: {mes_ativ} ({e})")
+
+        except Exception:
             continue
 
-        parcela = 1
         prox_data = dt_inicio
+        parcela = 1
 
-        while prox_data < datetime(ano, mes, 1):
+        limite = datetime(ano, mes, 1)
+
+        # ==============================
+        # Geração mês a mês
+        # ==============================
+        while prox_data < limite:
+
             data_ini = prox_data.replace(day=1)
             data_fim = (data_ini + pd.offsets.MonthEnd(0)).date()
 
-            data_ini_str = data_ini.strftime("%d%m%Y")
-            data_fim_str = data_fim.strftime("%d%m%Y")
             parcela_str = str(parcela).zfill(3)
 
-            periodo_str = data_ini.strftime("%d%m%Y")
-            df_fator["período"] = df_fator["período"].astype(str).str.zfill(8)
-            linha_fator = df_fator[df_fator["período"] == periodo_str]
+            # ==============================
+            # Buscar fator CIAP por mês/ano
+            # ==============================
+            linha_fator = df_fator_local[
+                (df_fator_local["período"].dt.month == data_ini.month) &
+                (df_fator_local["período"].dt.year == data_ini.year)
+            ]
+
             if linha_fator.empty:
-                raise ValueError(f"Período {periodo_str} não encontrado na Fator CIAP.")
+                raise ValueError(
+                    f"Período {data_ini.strftime('%d%m%Y')} "
+                    f"não encontrado na Fator CIAP."
+                )
 
             saidas_trib = float(linha_fator.iloc[0]["valor total saídas tributadas"])
             saidas_total = float(linha_fator.iloc[0]["valor total saídas"])
             fator_aprop = linha_fator.iloc[0]["fator de apropriação"]
 
-            valor_parcela = str(linha["parcela 1/48"]).strip()
+            valor_parcela = parse_float(linha.get("parcela 1/48", 0))
+
             col_aprop = data_ini.strftime("%m/%Y").lower()
-            valor_aprop = float(linha.get(col_aprop, 0.0))
+            valor_aprop = parse_float(linha.get(col_aprop, 0.0))
 
             linha_g126 = (
-                f"|G126|{data_ini_str}|{data_fim_str}|{parcela_str}|"
+                f"|G126|{data_ini.strftime('%d%m%Y')}|"
+                f"{data_fim.strftime('%d%m%Y')}|"
+                f"{parcela_str}|"
                 f"{format_decimal(valor_parcela)}|"
                 f"{format_decimal(saidas_trib)}|"
                 f"{format_decimal(saidas_total)}|"
-                f"{fator_aprop}|"
+                f"{str(fator_aprop).replace('.', ',')}|"
                 f"{format_decimal(valor_aprop)}|"
             )
 
-            # 🔗 vínculo estrutural
-            registros_g126_map[idx_item] = linha_g126
+            registros_g126_map.setdefault(idx_item, []).append(linha_g126)
             registros_g126_lista.append(linha_g126)
+
             total_aprop += valor_aprop
 
             parcela += 1
@@ -322,28 +489,13 @@ def gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes, ano):
 
     return registros_g126_map, registros_g126_lista, total_aprop
 
-def validar_g126_unico(bloco_g):
-    vistos = {}
-    erros = []
 
-    for idx, linha in enumerate(bloco_g):
-        if linha.startswith("|G126|"):
-            if linha in vistos:
-                erros.append(
-                    f"G126 reaproveitado nas linhas {vistos[linha]} e {idx}"
-                )
-            else:
-                vistos[linha] = idx
-
-    if erros:
-        raise ValueError(
-            "ERRO ESTRUTURAL CIAP – G126 duplicado:\n" + "\n".join(erros)
-        )
-
-def gerar_g130(df_utilizados, arquivos_sped,log_erros):
+def gerar_g130(df_utilizados, arquivos_sped,log_erros=None):
     """
     Gera os registros G130 com base nas notas utilizadas no G125 e nos arquivos SPED.
     """
+    if log_erros is None:
+        log_erros = []
     registros = []
     for idx, linha in df_utilizados.iterrows():
         chave_bruta = linha.get("chave xml", "")
@@ -410,11 +562,13 @@ def gerar_g130(df_utilizados, arquivos_sped,log_erros):
     print(f"[INFO] G130: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
     return registros
 
-def gerar_g140(df_utilizados, arquivos_sped, log_erros):
+def gerar_g140(df_utilizados, arquivos_sped, log_erros=None):
     """
     Gera os registros G140 com base nos itens utilizados no G125 e dados dos arquivos SPED.
     """
     registros = []
+    if log_erros is None:
+        log_erros = []
     df_utilizados = df_utilizados.copy()
     for idx, linha in df_utilizados.iterrows():
         chave = normalizar_chave(linha.get("chave xml", ""))
@@ -484,71 +638,223 @@ def gerar_bloco_g_completo(
     registros_g125,
     registros_g130,
     registros_g140,
-    registros_g126
+    registros_g126_map
 ):
     bloco = []
 
-    # 1. Início do bloco G
     bloco.append("|G001|0|")
     bloco.append(registros_g110)
 
-    # Trackers
-    g130_usados = set()
-    g140_usados = set()
     idx_g130 = 0
     idx_g140 = 0
 
-    i = 0
-    while i < len(registros_g125):
-        linha = registros_g125[i]
+    idx_item = 0
+
+    for linha in registros_g125:
+
         bloco.append(linha)
 
-        partes = linha.split("|")
-        if len(partes) < 5:
-            i += 1
+        # Ignorar BA na contagem estrutural
+        if "|BA|" in linha:
             continue
 
-        tipo_mov = partes[4].strip()
+        # 🔵 Inserir G126 logo após o G125
+        if idx_item in registros_g126_map:
+            for g126 in registros_g126_map[idx_item]:
+                bloco.append(g126)
 
-        # Se for SI, incluir a próxima linha BA
-        if tipo_mov == "SI" and (i + 1 < len(registros_g125)) and "|BA|" in registros_g125[i + 1]:
-            i += 1
-            bloco.append(registros_g125[i])
-
-        # G130 - usar por ordem
+        # 🔵 Inserir G130 (somente itens IM)
         if idx_g130 < len(registros_g130):
-            g130 = registros_g130[idx_g130]
-            bloco.append(g130)
-            g130_usados.add(g130)
+            bloco.append(registros_g130[idx_g130])
             idx_g130 += 1
 
-        # G140 - usar por ordem (assim como G130)
+        # 🔵 Inserir G140
         if idx_g140 < len(registros_g140):
-            g140 = registros_g140[idx_g140]
-            bloco.append(g140)
-            g140_usados.add(g140)
+            bloco.append(registros_g140[idx_g140])
             idx_g140 += 1
 
-        i += 1
+        idx_item += 1
 
-    # 2. G126 (sempre após todos os G125/G130/G140)
-    bloco.extend(registros_g126)
-
-    # 3. Adicionar último G130 e G140 se não foram usados
-    if registros_g130:
-        ultimo_g130 = registros_g130[-1]
-        if ultimo_g130 not in g130_usados:
-            bloco.append(ultimo_g130)
-
-    if registros_g140:
-        ultimo_g140 = registros_g140[-1]
-        if ultimo_g140 not in g140_usados:
-            bloco.append(ultimo_g140)
-
-    # 4. Rodapé G990
     bloco.append(f"|G990|{len(bloco) + 1}|")
+
     print("Total G125:", sum(1 for l in bloco if l.startswith("|G125|")))
+    print("Total G126:", sum(1 for l in bloco if l.startswith("|G126|")))
     print("Total G130:", sum(1 for l in bloco if l.startswith("|G130|")))
     print("Total G140:", sum(1 for l in bloco if l.startswith("|G140|")))
-    print("Total G126:", sum(1 for l in bloco if l.startswith("|G126|")))
+
     return bloco
+
+def gerar_bloco_g_consolidado(
+    g110_consolidado,
+    registros_g125_nao_novos,
+    registros_g125_novos,
+    registros_g126_map,
+    registros_g130,
+    registros_g140
+):
+
+    bloco = []
+
+    bloco.append("|G001|0|")
+    bloco.append(g110_consolidado)
+
+    # ===============================
+    # 1️⃣ G125 NÃO NOVOS
+    # ===============================
+    bloco.extend(registros_g125_nao_novos)
+
+    # ===============================
+    # 2️⃣ NOVOS COM ESTRUTURA
+    # ===============================
+
+    idx_g130 = 0
+    idx_g140 = 0
+    idx_item = 0
+
+    for linha in registros_g125_novos:
+
+        bloco.append(linha)
+
+        # Ignorar BA na contagem estrutural
+        if "|BA|" in linha:
+            continue
+
+        # 🔵 G126 correspondente
+        if idx_item in registros_g126_map:
+            for g126 in registros_g126_map[idx_item]:
+                bloco.append(g126)
+
+        # 🔵 G130 correspondente
+        if idx_g130 < len(registros_g130):
+            bloco.append(registros_g130[idx_g130])
+            idx_g130 += 1
+
+        # 🔵 G140 correspondente
+        if idx_g140 < len(registros_g140):
+            bloco.append(registros_g140[idx_g140])
+            idx_g140 += 1
+
+        idx_item += 1
+
+    # ===============================
+    # 3️⃣ ENCERRAMENTO
+    # ===============================
+
+    bloco.append(f"|G990|{len(bloco) + 1}|")
+
+    return bloco
+
+
+def validar_bloco_g(bloco_g, arquivo_base):
+
+    resultados = []
+
+    g110 = None
+    g125 = []
+    g126 = []
+
+    for linha in bloco_g:
+
+        if linha.startswith("|G110|"):
+            g110 = linha
+
+        elif linha.startswith("|G125|") and "|BA|" not in linha:
+            g125.append(linha)
+
+        elif linha.startswith("|G126|"):
+            g126.append(linha)
+
+    if not g110:
+        raise ValueError("G110 não encontrado no bloco.")
+
+    partes_g110 = g110.split("|")
+
+
+    campo2_g110 = partes_g110[2]  # Data inicial
+    campo3_g110 = partes_g110[3]  # Data final
+    campo4_g110 = parse_float(partes_g110[4])
+    campo5_g110 = parse_float(partes_g110[5])
+    campo6_g110 = parse_float(partes_g110[6])
+    campo7_g110 = parse_float(partes_g110[7])
+    campo8_g110 = parse_float(partes_g110[8])
+    campo9_g110 = parse_float(partes_g110[9])
+    campo10_g110 = parse_float(partes_g110[10])
+
+
+    data_ini_0000 = None
+    data_fim_0000 = None
+
+    with open(arquivo_base, "r", encoding="ISO-8859-1") as f:
+        for linha in f:
+            if linha.startswith("|0000|"):
+                partes_0000 = linha.strip().split("|")
+                data_ini_0000 = partes_0000[4]
+                data_fim_0000 = partes_0000[5]
+                break
+
+    if not data_ini_0000:
+        raise ValueError("Registro 0000 não encontrado no SPED base.")
+
+    # ===============================
+    # REGRA 0 - Datas G110 x 0000
+    # ===============================
+
+    resultados.append({
+        "Regra": "Campo 2 G110 = Campo 4 0000",
+        "Calculado": campo2_g110,
+        "Esperado": data_ini_0000,
+        "Status": "OK" if campo2_g110 == data_ini_0000 else "ERRO"
+    })
+
+    resultados.append({
+        "Regra": "Campo 3 G110 = Campo 5 0000",
+        "Calculado": campo3_g110,
+        "Esperado": data_fim_0000,
+        "Status": "OK" if campo3_g110 == data_fim_0000 else "ERRO"
+    })
+    # ===============================
+    # REGRA 1 - Soma parcelas G125
+    # ===============================
+
+    soma_parcelas = sum(
+        parse_float(l.split("|")[10])
+        for l in g125
+    )
+
+    resultados.append({
+        "Regra": "Soma campo 10 G125 = campo 5 G110",
+        "Calculado": soma_parcelas,
+        "Esperado": campo5_g110,
+        "Status": "OK" if round(soma_parcelas,2) == round(campo5_g110,2) else "ERRO"
+    })
+
+    # ===============================
+    # REGRA 2 - Soma G126
+    # ===============================
+
+    soma_g126 = sum(
+        parse_float(l.split("|")[9])
+        for l in g126
+    )
+
+    resultados.append({
+        "Regra": "Soma campo 9 G126 = campo 10 G110",
+        "Calculado": soma_g126,
+        "Esperado": campo10_g110,
+        "Status": "OK" if round(soma_g126,2) == round(campo10_g110,2) else "ERRO"
+    })
+
+    # ===============================
+    # REGRA 3 - Fator Apropriação
+    # ===============================
+
+    fator_calculado = round(campo6_g110 / campo7_g110, 4) if campo7_g110 != 0 else 0
+
+    resultados.append({
+        "Regra": "(campo 6 ÷ campo 7) = campo 8",
+        "Calculado": fator_calculado,
+        "Esperado": campo8_g110,
+        "Status": "OK" if round(fator_calculado,4) == round(campo8_g110,4) else "ERRO"
+    })
+
+    return resultados

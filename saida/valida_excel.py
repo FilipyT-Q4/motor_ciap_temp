@@ -1,33 +1,72 @@
 from openpyxl import Workbook
 import pandas as pd
 
+
 def gerar_excel_validacao(nome_arquivo, registros_dict):
     """
-    Gera uma planilha Excel com cada bloco/registros em uma aba separada.
-    Se o conteúdo de uma aba for uma lista de listas, adiciona cabeçalhos automaticamente:
-        ['Registro', 'Linha Origem', 'Detalhes da Origem']
+    Gera planilha Excel separando automaticamente campos SPED por "|".
+    Compatível com:
+        - lista de strings (registros SPED)
+        - lista de listas
+        - DataFrame
     """
+
     wb = Workbook()
-    wb.remove(wb.active)  # Remove aba padrão
+    wb.remove(wb.active)
 
     for nome_bloco, registros in registros_dict.items():
+
         ws = wb.create_sheet(title=nome_bloco)
 
-        if registros and isinstance(registros[0], list):
-            # É uma lista de listas => adiciona cabeçalhos automáticos
-            num_colunas = len(registros[0])
-            if num_colunas == 2:
-                ws.append(["Registro", "Detalhes da Origem"])
-            elif num_colunas == 3:
-                ws.append(["Registro", "Linha Origem", "Detalhes da Origem"])
-            else:
-                ws.append([f"Coluna_{i+1}" for i in range(num_colunas)])
+        # =====================================================
+        # 🔵 CASO 1 - DataFrame
+        # =====================================================
+        if isinstance(registros, pd.DataFrame):
 
-        for linha in registros:
-            if isinstance(linha, list):
+            if registros.empty:
+                continue
+
+            ws.append(list(registros.columns))
+
+            for _, row in registros.iterrows():
+                ws.append(list(row))
+
+            continue
+
+        # =====================================================
+        # 🔵 CASO 2 - Lista vazia
+        # =====================================================
+        if not registros:
+            continue
+
+        # =====================================================
+        # 🔵 CASO 3 - Lista de listas
+        # =====================================================
+        if isinstance(registros[0], list):
+
+            for linha in registros:
                 ws.append(linha)
-            else:
-                ws.append([linha])  # Caso seja string simples
+
+        # =====================================================
+        # 🔵 CASO 4 - Lista de strings (SPED)
+        # =====================================================
+        else:
+
+            for linha in registros:
+
+                if isinstance(linha, str) and "|" in linha:
+                    campos = linha.strip().split("|")
+
+                    # Remove primeiro e último vazio se existirem
+                    if campos[0] == "":
+                        campos = campos[1:]
+                    if campos and campos[-1] == "":
+                        campos = campos[:-1]
+
+                    ws.append(campos)
+
+                else:
+                    ws.append([linha])
 
     wb.save(nome_arquivo)
     print(f"[✓] Planilha de validação salva em: {nome_arquivo}")

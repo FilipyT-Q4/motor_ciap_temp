@@ -2,7 +2,6 @@ from parser.sped_parser import extrair_0200_dados, extrair_0150_dados, extrair_0
 from parser.sped_parser import filtrar_arquivos_relevantes
 import re
 import pandas as pd
-from gerador.bloco_g import parse_data_brasileira
 from collections import defaultdict
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
@@ -13,13 +12,43 @@ def limpar_valor(v):
     if str(v).strip() in ["0", "0,0", "0.0", "0,00", "0.00", "nan", "None"]:
         return ""
     return str(v).strip()
+def converter_data_excel_segura(valor):
+    """
+    Converte:
+    - datetime
+    - número serial Excel
+    - string brasileira
+    """
+    if pd.isna(valor):
+        return None
+
+    # Se já for datetime
+    if isinstance(valor, pd.Timestamp):
+        return valor
+
+    # Se for número (Excel serial)
+    if isinstance(valor, (int, float)):
+        try:
+            return pd.to_datetime(valor, unit="D", origin="1899-12-30")
+        except Exception:
+            return None
+
+    # Se for string
+    try:
+        return pd.to_datetime(str(valor).strip(), dayfirst=True)
+    except Exception:
+        return None
 
 def gerar_0200(df_utilizados, arquivos_sped, log_erros=None):
     registros_0200 = []
     origem_0200 = []
     if log_erros is None:
         log_erros = []
+    df_utilizados = df_utilizados[df_utilizados["tipo_mov"] == "IM"]
 
+    if df_utilizados.empty:
+        return [], []
+    
     cod_itens_necessarios = set()
 
     # Coleta todos os códigos únicos
@@ -296,11 +325,15 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
 
         # Gera todas as linhas com base nos itens
         for idx, row in df_filtrado.iterrows():
-            try:
-                dt_inclusao = pd.to_datetime(str(row["dt_inc"]).strip(), dayfirst=True).strftime("%d%m%Y")
-            except Exception as e:
-                dt_inclusao = str(row["dt_inc"]).strip()
-                registrar_erro(origem=origem, linha=idx, arquivo="N/A", motivo=f"Data inválida: {e}", log_destino=log_erros)
+
+            data_convertida = converter_data_excel_segura(row["dt_inc"])
+
+            if data_convertida is None:
+                registrar_erro(origem, idx, "N/A", "Data inválida", log_destino=log_erros)
+                continue
+
+            dt_inclusao = data_convertida.strftime("%d%m%Y")
+    
 
             linha = (
                 f"|0500|{dt_inclusao}|01|"
@@ -358,11 +391,12 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
         df_limpo = df_ciap[colunas_necessarias].drop_duplicates()
 
         for idx, row in df_limpo.iterrows():
-            try:
-                dt_inclusao = pd.to_datetime(row["dt_inc"]).strftime("%d%m%Y")
-            except Exception:
-                dt_inclusao = str(row["dt_inc"]).strip()
+            data_convertida = converter_data_excel_segura(row["dt_inc"])
 
+            if data_convertida is None:
+                continue
+
+            dt_inclusao = data_convertida.strftime("%d%m%Y")
             linha = (
                 f"|0600|{dt_inclusao}|"
                 f"{str(row['cod_cccus']).strip()}|"

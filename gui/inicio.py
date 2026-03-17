@@ -1,80 +1,94 @@
+import ttkbootstrap as tb
+from ttkbootstrap.constants import *
 import tkinter as tk
-from PIL import Image, ImageTk
+from PIL import Image, ImageTk, ImageOps
 from pathlib import Path
 from tkinter import messagebox
-from parser.carrega_excel import  carregar_planilhas_auxiliares
+
+from parser.carrega_excel import carregar_planilhas_auxiliares
 from parser.sped_parser import selecionar_pasta_speds, selecionar_arquivo_base_sped
 
 ASSETS = Path(__file__).parent.parent / "assets"
 
-class InicioApp(tk.Tk):
-    def __init__(self):
-        super().__init__()
-        self.title("Motor CIAP | Início")
-        self.geometry("800x600")
-        self.resizable(False, False)
 
-        # Imagem de fundo com layout da interface
-        self.canvas = tk.Canvas(self, width=800, height=600, highlightthickness=0)
+class InicioFrame(tb.Frame):
+
+    def __init__(self, parent, controller):
+        super().__init__(parent)
+        self.controller = controller
+
+        self.canvas = tk.Canvas(self, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
 
-        bg_image = Image.open(ASSETS / "inicio.png")
-        self.bg_photo = ImageTk.PhotoImage(bg_image)
-        self.canvas.create_image(0, 0, image=self.bg_photo, anchor="nw")
+        self.bg_original = Image.open(ASSETS / "inicio.png")
 
-        # Botão "Escolher pasta"
-        self.botao_escolher = tk.Button(
+        self.bg_photo = None
+        self.bg_image_id = None
+
+        self.bind("<Configure>", self._resize_background)
+
+        self.btn_selecionar = tb.Button(
             self,
-            text="📥  Escolher pasta",
-            font=("Helvetica", 12, "bold"),
-            bg="#3346a0",
-            fg="white",
-            relief="flat",
-            padx=30,
-            pady=5,
-            command=self.abrir_seletor_pasta,
-            cursor="hand2"
+            text="Selecionar Arquivos",
+            bootstyle="primary",
+            command=self.carregar_dados
         )
-        # Ajustar posição conforme imagem
-        self.canvas.create_window(60, 400, anchor="nw", window=self.botao_escolher)
+
+        self.btn_voltar = tb.Button(
+            self,
+            text="Voltar",
+            bootstyle="secondary-outline",
+            command=lambda: controller.show_frame("HomeFrame")
+        )
+
+    def _resize_background(self, event):
+        largura = event.width
+        altura = event.height
+
+        imagem_redimensionada = ImageOps.fit(
+            self.bg_original,
+            (larga := largura, alt := altura),
+            Image.LANCZOS
+        )
+
+        self.bg_photo = ImageTk.PhotoImage(imagem_redimensionada)
+
+        if self.bg_image_id is None:
+            self.bg_image_id = self.canvas.create_image(
+                0, 0,
+                image=self.bg_photo,
+                anchor="nw"
+            )
+            self.canvas.create_window(120, 430, window=self.btn_selecionar)
+            self.canvas.create_window(300, 430, window=self.btn_voltar)
+        else:
+            self.canvas.itemconfig(self.bg_image_id, image=self.bg_photo)
 
 
-    def abrir_seletor_pasta(self):
+    def carregar_dados(self):
         try:
-            mensagens = []
-
-            # Etapa 1: Seleciona pasta de SPEDs
             pasta_speds, arquivos_sped = selecionar_pasta_speds()
             if not arquivos_sped:
                 messagebox.showwarning("Atenção", "Nenhum arquivo SPED encontrado.")
                 return
-            mensagens.append("✔️ Pasta de SPEDs carregada.")
 
-            # Etapa 2: Seleciona arquivo base + mês/ano
             arquivo_base, mes, ano = selecionar_arquivo_base_sped(pasta_speds)
-            if not arquivo_base or not mes or not ano:
-                messagebox.showerror("Erro", "Não foi possível identificar o arquivo base corretamente.")
+            if not arquivo_base:
+                messagebox.showerror("Erro", "Erro ao identificar arquivo base.")
                 return
-            mensagens.append("✔️ Arquivo base carregado.")
 
-            # Etapa 3: Seleciona planilhas auxiliares
             planilhas = carregar_planilhas_auxiliares()
             if not planilhas:
-                messagebox.showerror("Erro", "Erro ao carregar planilhas auxiliares.")
+                messagebox.showerror("Erro", "Erro ao carregar planilhas.")
                 return
-            mensagens.append("✔️ Planilhas auxiliares carregadas.")
 
-            # Mostra tudo em uma mensagem só ao final
-            messagebox.showinfo("Sucesso", "\n".join(mensagens))   
+            # Passa dados para Execução
+            exec_frame = self.controller.frames["ExecucaoFrame"]
+            exec_frame.set_dados(planilhas, arquivos_sped, arquivo_base, mes, ano)
 
-            self.abrir_execucao(planilhas, arquivos_sped, arquivo_base, mes, ano)
+            messagebox.showinfo("Sucesso", "Arquivos carregados com sucesso!")
+
+            self.controller.show_frame("ExecucaoFrame")
+
         except Exception as e:
-            messagebox.showerror("Erro inesperado", str(e))
-
-
-    def abrir_execucao(self, planilhas, arquivos_sped, arquivo_base, mes, ano):
-        print("Abrindo tela de execução...")
-        self.destroy()  # Fecha a tela atual (Inicio)
-
-        from gui.execucao import Execucao
-        Execucao(planilhas, arquivos_sped, arquivo_base, mes, ano).mainloop()
+            messagebox.showerror("Erro", str(e))
