@@ -206,7 +206,7 @@ class ExecucaoFrame(tb.Frame):
                     mes=self.mes,
                     ano=self.ano
                 )
-
+                print("Total G126 apropriado:", total_aprop)
                 registros_g130 = gerar_g130(
                     linhas_novo,
                     self.arquivos_sped,
@@ -368,6 +368,7 @@ class ExecucaoFrame(tb.Frame):
         
 
     def executar_txt(self):
+
         if not self.planilhas:
             messagebox.showwarning("Atenção", "Nenhum dado carregado.")
             return
@@ -440,7 +441,7 @@ class ExecucaoFrame(tb.Frame):
                     mes=self.mes,
                     ano=self.ano
                 )
-
+                
                 registros_g130 = gerar_g130(
                     linhas_novo,
                     self.arquivos_sped
@@ -554,9 +555,15 @@ class ExecucaoFrame(tb.Frame):
             # ==========================================================
             # 🔵 GERA TXT FINAL
             # ==========================================================
+            nome_original = os.path.basename(self.arquivo_base)
 
+            # Remove a extensão
+            nome_sem_extensao = os.path.splitext(nome_original)[0]
+
+            # Novo nome
+            novo_nome = f"{nome_sem_extensao}_BLOCO_G"   
             gerar_txt_final_com_insercao(
-                nome_arquivo_txt=f"SPED_{self.ano}_{self.mes}_P&K_ARAXA_BLOCO_G",
+                nome_arquivo_txt=novo_nome,
                 arquivo_sped_original=self.arquivo_base,
                 registros_0150=registros_0150,
                 registros_0190=registros_0190,

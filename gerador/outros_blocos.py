@@ -12,6 +12,13 @@ def limpar_valor(v):
     if str(v).strip() in ["0", "0,0", "0.0", "0,00", "0.00", "nan", "None"]:
         return ""
     return str(v).strip()
+
+def normalizar_cod_cta(valor):
+    try:
+        return str(int(float(valor))).zfill(5)
+    except:
+        return "00000"
+
 def converter_data_excel_segura(valor):
     """
     Converte:
@@ -42,44 +49,71 @@ def converter_data_excel_segura(valor):
 def gerar_0200(df_utilizados, arquivos_sped, log_erros=None):
     registros_0200 = []
     origem_0200 = []
+
     if log_erros is None:
         log_erros = []
+
     df_utilizados = df_utilizados[df_utilizados["tipo_mov"] == "IM"]
 
     if df_utilizados.empty:
         return [], []
-    
-    cod_itens_necessarios = set()
 
-    # Coleta todos os códigos únicos
+    # 🔵 Dicionário:
+    # chave = código base (sem letra)
+    # valor = lista de códigos originais (com letra)
+    cod_map = {}
+
     for idx, linha in df_utilizados.iterrows():
         raw_cod_item = str(linha.get("código item sped", "")).strip()
-        cod_item = re.sub(r"[^\d]", "", raw_cod_item).zfill(18)
-        if cod_item:
-            cod_itens_necessarios.add((idx, cod_item))
 
-    print(f"[INFO] Total de códigos de item únicos no G125: {len(cod_itens_necessarios)}")
+        if not raw_cod_item:
+            continue
 
+        cod_base = re.sub(r"[^\d]", "", raw_cod_item).zfill(18)
+
+        cod_map.setdefault(cod_base, set()).add(raw_cod_item)
+
+    print(f"[INFO] Total códigos base únicos: {len(cod_map)}")
+
+    # 🔎 Carregar todos os 0200 do SPED
     registros_dict = {}
     for arquivo in arquivos_sped:
         dados_arquivo = extrair_0200_dados([arquivo])
-        registros_dict.update(dados_arquivo)  # pode sobrescrever, se necessário
+        registros_dict.update(dados_arquivo)
 
     encontrados = 0
     nao_encontrados = 0
 
-    for idx, cod_item in cod_itens_necessarios:
-        if cod_item in registros_dict:
-            info = registros_dict[cod_item]
-            unidade = info.get('unidade_inventario', '')
-            if unidade in ["PE#", "PÇ"]:
-                unidade = "PEC"
-            cest = info.get('cest', '')
+    # 🔁 Para cada código base
+    for cod_base, cod_originais in cod_map.items():
+
+        if cod_base not in registros_dict:
+            registrar_erro(
+                "0200",
+                cod_base,
+                "TODOS_SPEDs",
+                f"Código {cod_base} não encontrado no 0200",
+                log_destino=log_erros
+            )
+            nao_encontrados += 1
+            continue
+
+        info = registros_dict[cod_base]
+
+        unidade = info.get('unidade_inventario', '')
+        if unidade in ["PE#", "PÇ"]:
+            unidade = "PEC"
+
+        cest = info.get('cest', '')
+
+        # 🔵 Gerar um 0200 para cada código ORIGINAL (com letra)
+        for cod_original in cod_originais:
+
             linha_0200 = (
-                f"|0200|{cod_item}|"
+                f"|0200|{cod_original}|"
                 f"{info.get('descricao_item', '')}|"
                 f"{info.get('codigo_barra', '')}|"
-                f"" "|"  # COD_ANT_ITEM vazio
+                f"|"
                 f"{unidade}|"
                 f"08|"
                 f"{info.get('cod_ncm', '')}|"
@@ -89,50 +123,88 @@ def gerar_0200(df_utilizados, arquivos_sped, log_erros=None):
                 f"{info.get('aliq_icms', '')}|"
                 f"{limpar_valor(cest)}|"
             )
+
             registros_0200.append(linha_0200)
-            registrar_origem("0200", "SPED", idx, f"código item {cod_item}", origem_0200)
+            registrar_origem("0200", "SPED", "-", f"código item {cod_original}", origem_0200)
             encontrados += 1
-        else:
-            registrar_erro("0200", idx, "TODOS_SPEDs", f"Código {cod_item} não encontrado no 0200", log_destino=log_erros)
-            nao_encontrados += 1
 
     print(f"[✓] Itens encontrados: {encontrados}")
     print(f"[✗] Itens não encontrados: {nao_encontrados}")
 
+    # 🔒 Remove duplicados mantendo ordem
+    registros_0200 = list(dict.fromkeys(registros_0200))
+
     return registros_0200, origem_0200
 
-def gerar_0300_0305(df_utilizadas, df_ciap, log_erros = None):
+def gerar_0300_0305(df_utilizadas, df_ciap, log_erros=None):
     """
-    Gera os registros 0300 e 0305 para os itens do G125, com base na planilha 'Base dados CIAP'.
+    Gera os registros 0300 e 0305 para os itens do G125,
+    com base na planilha 'Base dados CIAP'.
 
-    Parâmetros:
-        df_utilizadas: DataFrame com os itens do G125 (coluna 'código item sped')
-        df_ciap: DataFrame da planilha 'Base dados CIAP'
-
-    Retorna:
-        Lista de strings com os registros 0300 e 0305.
+    Correções aplicadas:
+    - Geração apenas por código de item único
+    - Normalização segura de códigos
+    - Remoção de duplicidades
+    - Blindagem contra multiplicação indevida
     """
+
     registros = []
     origem_0300 = []
     origem_0305 = []
-    log_erros = []
-    # Garante que os códigos estejam em string e sem espaços extras
-    df_utilizadas["código item sped"] = df_utilizadas["código item sped"].astype(str).str.strip().apply(lambda x: x.zfill(18))
-    df_ciap["código item sped"] = df_ciap["código item sped"].astype(str).str.strip().apply(lambda x: x.zfill(18))
 
-    for idx, row in df_utilizadas.iterrows():
-        cod_item = row["código item sped"]
+    if log_erros is None:
+        log_erros = []
 
-        # Faz o match direto sem normalizar (preserva letras finais)
+    # ===============================
+    # 🔒 Normalização segura
+    # ===============================
+
+    df_utilizadas = df_utilizadas.copy()
+    df_ciap = df_ciap.copy()
+
+    df_utilizadas["código item sped"] = (
+        df_utilizadas["código item sped"]
+        .astype(str)
+        .str.strip()
+        .str.zfill(18)
+    )
+
+    df_ciap["código item sped"] = (
+        df_ciap["código item sped"]
+        .astype(str)
+        .str.strip()
+        .str.zfill(18)
+    )
+
+    # ===============================
+    # 🔵 Trabalhar apenas com itens únicos
+    # ===============================
+
+    itens_unicos = df_utilizadas["código item sped"].unique()
+
+    print(f"[INFO] Total de itens únicos para 0300/0305: {len(itens_unicos)}")
+
+    # ===============================
+    # 🔁 Loop por item único
+    # ===============================
+
+    for cod_item in itens_unicos:
+
         linhas_ciap = df_ciap[df_ciap["código item sped"] == cod_item]
 
         if linhas_ciap.empty:
             print(f"[AVISO] Código item '{cod_item}' não encontrado na Base dados CIAP.")
-            registrar_erro("0300/0305", idx, "df_utilizadas", f"Código item {cod_item} não encontrado no CIAP", log_destino=log_erros)
-
+            registrar_erro(
+                "0300/0305",
+                cod_item,
+                "df_utilizadas",
+                f"Código item {cod_item} não encontrado no CIAP",
+                log_destino=log_erros
+            )
             continue
 
         for idx_ciap, linha in linhas_ciap.iterrows():
+
             ident_merc = str(linha.get("ident_merc", "")).strip()
             descr_item = str(linha.get("descr_item", "")).strip()
             cod_prnc = str(linha.get("cod_prnc", "")).strip()
@@ -141,18 +213,48 @@ def gerar_0300_0305(df_utilizadas, df_ciap, log_erros = None):
             func = str(linha.get("func", "")).strip()
             vida_util = str(linha.get("vida_util", "")).strip()
 
-            # Campo 5 do 0300 (Código principal) – só é preenchido se não for mercadoria para revenda
+            # Campo 5 do 0300:
+            # Se ident_merc == "1" → deixar vazio
             cod_principal = "" if ident_merc == "1" else cod_prnc
 
-            linha_0300 = f"|0300|{cod_item}|{ident_merc}|{descr_item}|{cod_principal}|{cod_cta}|048|"
-            linha_0305 = f"|0305|{cod_cccus}|{func}|{vida_util}|"
+            # Registro 0300
+            linha_0300 = (
+                f"|0300|{cod_item}|{ident_merc}|"
+                f"{descr_item}|{cod_principal}|{cod_cta}|048|"
+            )
+
+            # Registro 0305
+            linha_0305 = (
+                f"|0305|{cod_cccus}|{func}|{vida_util}|"
+            )
 
             registros.append(linha_0300)
             registros.append(linha_0305)
 
-            registrar_origem("0300", "df_ciap", f"linha  {idx_ciap}", f"cod_item: {cod_item}", origem_0300)
-            registrar_origem("0305", "df_ciap", f"linha  {idx_ciap}", f"cod_item: {cod_item}", origem_0305)
-    print(f"[INFO] Total de registros gerados: {len(registros)} (esperado: {len(df_utilizadas) * 2})")
+            registrar_origem(
+                "0300",
+                "df_ciap",
+                idx_ciap,
+                f"cod_item: {cod_item}",
+                origem_0300
+            )
+
+            registrar_origem(
+                "0305",
+                "df_ciap",
+                idx_ciap,
+                f"cod_item: {cod_item}",
+                origem_0305
+            )
+
+    # ===============================
+    # 🧹 Remover duplicados mantendo ordem
+    # ===============================
+
+    registros = list(dict.fromkeys(registros))
+
+    print(f"[INFO] Total final de registros 0300/0305 gerados: {len(registros)}")
+
     return registros, origem_0300, origem_0305
 
 
@@ -322,10 +424,10 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
 
         # Filtra apenas itens ativados
         df_filtrado = df_ciap[df_ciap["item ativado"].str.lower().str.strip() == "sim"]
-
+        df_filtrado["cod_cta"] = df_filtrado["cod_cta"].apply(normalizar_cod_cta)
         # Gera todas as linhas com base nos itens
         for idx, row in df_filtrado.iterrows():
-
+            
             data_convertida = converter_data_excel_segura(row["dt_inc"])
 
             if data_convertida is None:
@@ -333,11 +435,11 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
                 continue
 
             dt_inclusao = data_convertida.strftime("%d%m%Y")
-    
+
 
             linha = (
-                f"|0500|{dt_inclusao}|01|"
-                f"{str(row['cod_ nat_cc']).strip()}|"
+                f"|0500|{dt_inclusao}|"
+                f"{str(row['cod_ nat_cc']).strip().zfill(2)}|"
                 f"{str(row['ind_cta']).strip()}|"
                 f"{str(row['nível']).strip()}|"
                 f"{str(row['cod_cta']).strip()}|"
@@ -388,7 +490,10 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
             if col not in df_ciap.columns:
                 raise ValueError(f"Coluna obrigatória '{col}' ausente no df_ciap.")
 
-        df_limpo = df_ciap[colunas_necessarias].drop_duplicates()
+        df_novos = df_ciap[
+        df_ciap["item novo"].astype(str).str.lower().str.strip() == "sim"]
+
+        df_limpo = df_novos[colunas_necessarias].drop_duplicates()
 
         for idx, row in df_limpo.iterrows():
             data_convertida = converter_data_excel_segura(row["dt_inc"])

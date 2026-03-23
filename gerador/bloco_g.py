@@ -6,6 +6,7 @@ from dateutil.relativedelta import relativedelta
 from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
 from helpers import registrar_erro
+from decimal import Decimal, ROUND_HALF_UP
 
 def normalizar_chave(chave_str):
     """
@@ -72,6 +73,22 @@ def format_decimal(valor):
         return "0,00"
     
     return f"{valor_float:.2f}".replace('.', ',')
+
+def format_decimal_moeda(valor):
+   """Formata número para padrão brasileiro com precisão financeira."""
+   if pd.isna(valor):
+        return "0,00"
+
+   try:
+        valor_decimal = Decimal(str(valor)).quantize(
+            Decimal("0.01"),
+            rounding=ROUND_HALF_UP
+        )
+   except Exception:
+        return "0,00"
+
+   return str(valor_decimal).replace(".", ",")
+
 
 def parse_float(valor):
     """Converte string com ponto e vírgula para float de forma segura."""
@@ -367,7 +384,7 @@ def gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes, ano):
 
     registros_g126_map = {}   # idx_item -> lista de G126
     registros_g126_lista = []
-    total_aprop = 0.0
+    total_aprop = Decimal("0.00")
 
     # ==============================
     # Normalização segura do período
@@ -459,24 +476,24 @@ def gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes, ano):
                     f"não encontrado na Fator CIAP."
                 )
 
-            saidas_trib = float(linha_fator.iloc[0]["valor total saídas tributadas"])
-            saidas_total = float(linha_fator.iloc[0]["valor total saídas"])
+            saidas_trib = Decimal(str(linha_fator.iloc[0]["valor total saídas tributadas"]).replace(",", "."))
+            saidas_total = Decimal(str(linha_fator.iloc[0]["valor total saídas"]).replace(",", "."))
             fator_aprop = linha_fator.iloc[0]["fator de apropriação"]
 
-            valor_parcela = parse_float(linha.get("parcela 1/48", 0))
+            valor_parcela = Decimal(str(linha.get("parcela 1/48", 0)).replace(",", "."))
 
             col_aprop = data_ini.strftime("%m/%Y").lower()
-            valor_aprop = parse_float(linha.get(col_aprop, 0.0))
+            valor_aprop = Decimal(str(linha.get(col_aprop, 0)).replace(",", "."))
 
             linha_g126 = (
                 f"|G126|{data_ini.strftime('%d%m%Y')}|"
                 f"{data_fim.strftime('%d%m%Y')}|"
                 f"{parcela_str}|"
-                f"{format_decimal(valor_parcela)}|"
-                f"{format_decimal(saidas_trib)}|"
-                f"{format_decimal(saidas_total)}|"
+                f"{format_decimal_moeda(valor_parcela)}|"
+                f"{format_decimal_moeda(saidas_trib)}|"
+                f"{format_decimal_moeda(saidas_total)}|"
                 f"{str(fator_aprop).replace('.', ',')}|"
-                f"{format_decimal(valor_aprop)}|"
+                f"{format_decimal_moeda(valor_aprop)}|"
             )
 
             registros_g126_map.setdefault(idx_item, []).append(linha_g126)
