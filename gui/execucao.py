@@ -161,16 +161,18 @@ class ExecucaoFrame(tb.Frame):
                 modo="nao_novo"
             )
 
-            g110_nao = gerar_g110(
-                registros_g125_nao,
-                df_fator,
-                df_ciap,
-                linhas_nao,
-                mes=self.mes,
-                ano=self.ano,
-                outros_creditos=0,
-                modo="nao_novo"
-            )
+            g110_nao = None
+            if registros_g125_nao:
+                g110_nao = gerar_g110(
+                    registros_g125_nao,
+                    df_fator,
+                    df_ciap,
+                    linhas_nao,
+                    mes=self.mes,
+                    ano=self.ano,
+                    outros_creditos=0,
+                    modo="nao_novo"
+                )
 
             bloco_g_nao_novos = gerar_bloco_g_completo(
                 registros_g110=g110_nao,
@@ -196,8 +198,11 @@ class ExecucaoFrame(tb.Frame):
             total_aprop = 0
             registros_g130 = []
             registros_g140 = []
+            g110_novo = None
+            bloco_g_novos = []
 
-            if not df_novos.empty:
+            # 🔐 Só executa se houver registros G125 novos válidos
+            if registros_g125_novo and not linhas_novo.empty and "cod_item_sped" in linhas_novo.columns:
 
                 registros_g126_map, registros_g126_lista, total_aprop = gerar_g126(
                     df_fator,
@@ -206,7 +211,7 @@ class ExecucaoFrame(tb.Frame):
                     mes=self.mes,
                     ano=self.ano
                 )
-                print("Total G126 apropriado:", total_aprop)
+
                 registros_g130 = gerar_g130(
                     linhas_novo,
                     self.arquivos_sped,
@@ -219,33 +224,37 @@ class ExecucaoFrame(tb.Frame):
                     log_erros=log_erros
                 )
 
-            g110_novo = gerar_g110(
-                registros_g125_novo,
-                df_fator,
-                df_ciap,
-                linhas_novo,
-                mes=self.mes,
-                ano=self.ano,
-                outros_creditos=total_aprop,
-                modo="novo"
-            )
+                g110_novo = gerar_g110(
+                    registros_g125_novo,
+                    df_fator,
+                    df_ciap,
+                    linhas_novo,
+                    mes=self.mes,
+                    ano=self.ano,
+                    outros_creditos=total_aprop,
+                    modo="novo"
+                )
 
-            bloco_g_novos = gerar_bloco_g_completo(
-                registros_g110=g110_novo,
-                registros_g125=registros_g125_novo,
-                registros_g130=registros_g130,
-                registros_g140=registros_g140,
-                registros_g126_map=registros_g126_map
-            )
+                bloco_g_novos = gerar_bloco_g_completo(
+                    registros_g110=g110_novo,
+                    registros_g125=registros_g125_novo,
+                    registros_g130=registros_g130,
+                    registros_g140=registros_g140,
+                    registros_g126_map=registros_g126_map
+                )
 
             # ==========================================================
             # 🔵 CONSOLIDADO
             # ==========================================================
 
-            g110_consolidado = consolidar_g110(
-                g110_nao,
-                g110_novo
-            )
+            if g110_nao and g110_novo:
+                g110_consolidado = consolidar_g110(g110_nao, g110_novo)
+            elif g110_nao:
+                g110_consolidado = g110_nao
+            elif g110_novo:
+                g110_consolidado = g110_novo
+            else:
+                raise ValueError("Nenhum registro G125 encontrado para gerar o G110.")
 
             bloco_g_completo = gerar_bloco_g_consolidado(
                 g110_consolidado=g110_consolidado,
@@ -404,16 +413,18 @@ class ExecucaoFrame(tb.Frame):
                 modo="nao_novo"
             )
 
-            g110_nao = gerar_g110(
-                registros_g125_nao,
-                df_fator,
-                df_ciap,
-                linhas_nao,
-                mes=self.mes,
-                ano=self.ano,
-                outros_creditos=0,
-                modo="nao_novo"
-            )
+            g110_nao = None
+            if registros_g125_nao:
+                g110_nao = gerar_g110(
+                    registros_g125_nao,
+                    df_fator,
+                    df_ciap,
+                    linhas_nao,
+                    mes=self.mes,
+                    ano=self.ano,
+                    outros_creditos=0,
+                    modo="nao_novo"
+                )
 
             # ==========================================================
             # 🔵 NOVOS
@@ -431,8 +442,10 @@ class ExecucaoFrame(tb.Frame):
             total_aprop = 0
             registros_g130 = []
             registros_g140 = []
+            g110_novo = None
 
-            if not df_novos.empty:
+            # 🔐 Só executa se houver registros G125 novos válidos
+            if registros_g125_novo and not linhas_novo.empty and "cod_item_sped" in linhas_novo.columns:
 
                 registros_g126_map, registros_g126_lista, total_aprop = gerar_g126(
                     df_fator,
@@ -441,36 +454,33 @@ class ExecucaoFrame(tb.Frame):
                     mes=self.mes,
                     ano=self.ano
                 )
-                
-                registros_g130 = gerar_g130(
+
+                registros_g130 = gerar_g130(linhas_novo, self.arquivos_sped)
+                registros_g140 = gerar_g140(linhas_novo, self.arquivos_sped)
+
+                g110_novo = gerar_g110(
+                    registros_g125_novo,
+                    df_fator,
+                    df_ciap,
                     linhas_novo,
-                    self.arquivos_sped
+                    mes=self.mes,
+                    ano=self.ano,
+                    outros_creditos=total_aprop,
+                    modo="novo"
                 )
 
-                registros_g140 = gerar_g140(
-                    linhas_novo,
-                    self.arquivos_sped
-                )
-
-            g110_novo = gerar_g110(
-                registros_g125_novo,
-                df_fator,
-                df_ciap,
-                linhas_novo,
-                mes=self.mes,
-                ano=self.ano,
-                outros_creditos=total_aprop,
-                modo="novo"
-            )
-
             # ==========================================================
-            # 🔵 CONSOLIDA G110
+            # 🔵 CONSOLIDAÇÃO DO G110
             # ==========================================================
 
-            g110_consolidado = consolidar_g110(
-                g110_nao,
-                g110_novo
-            )
+            if g110_nao and g110_novo:
+                g110_consolidado = consolidar_g110(g110_nao, g110_novo)
+            elif g110_nao:
+                g110_consolidado = g110_nao
+            elif g110_novo:
+                g110_consolidado = g110_novo
+            else:
+                raise ValueError("Nenhum registro G125 encontrado para gerar o G110.")
 
             # ==========================================================
             # 🔵 MONTA BLOCO COMPLETO

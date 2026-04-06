@@ -364,6 +364,7 @@ def gerar_g125(df_ciap, mes, ano, modo="novo"):
         row_dict["cod_item_sped"] = cod_item
         row_dict["tipo_mov"] = tipo_mov
         linhas_utilizadas.append(row_dict)
+        
 
         # 🔵 BA só existe no não novo quando parcela 048
         if  parcela_num == "048":
