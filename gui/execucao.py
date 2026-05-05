@@ -571,7 +571,7 @@ class ExecucaoFrame(tb.Frame):
             nome_sem_extensao = os.path.splitext(nome_original)[0]
 
             # Novo nome
-            novo_nome = f"{nome_sem_extensao}_BLOCO_G"   
+            novo_nome = f"{nome_sem_extensao}_BLOCO_G.txt"   
             gerar_txt_final_com_insercao(
                 nome_arquivo_txt=novo_nome,
                 arquivo_sped_original=self.arquivo_base,
