@@ -5,7 +5,14 @@ import pandas as pd
 from collections import defaultdict
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
-from helpers import registrar_erro, registrar_origem
+from helpers import (
+    eh_valor_vazio,
+    registrar_erro,
+    registrar_origem,
+    normalizar_cod_item_sped,
+    normalizar_cod_item_sped_sem_sufixo_ciap,
+    deduplicar_preservando_ordem,
+)
 import os
 
 def limpar_valor(v):
@@ -64,14 +71,15 @@ def gerar_0200(df_utilizados, arquivos_sped, log_erros=None):
     cod_map = {}
 
     for idx, linha in df_utilizados.iterrows():
-        raw_cod_item = str(linha.get("código item sped", "")).strip()
+        raw_cod_item = linha.get("código item sped", linha.get("cod_item_sped", ""))
+        cod_item_0200 = normalizar_cod_item_sped_sem_sufixo_ciap(raw_cod_item)
 
-        if not raw_cod_item:
+        if not cod_item_0200:
             continue
 
-        cod_base = re.sub(r"[^\d]", "", raw_cod_item).zfill(18)
+        cod_base = cod_item_0200
 
-        cod_map.setdefault(cod_base, set()).add(raw_cod_item)
+        cod_map.setdefault(cod_base, []).append(cod_item_0200)
 
     print(f"[INFO] Total códigos base únicos: {len(cod_map)}")
 
@@ -107,7 +115,7 @@ def gerar_0200(df_utilizados, arquivos_sped, log_erros=None):
         cest = info.get('cest', '')
 
         # 🔵 Gerar um 0200 para cada código ORIGINAL (com letra)
-        for cod_original in cod_originais:
+        for cod_original in deduplicar_preservando_ordem(cod_originais):
 
             linha_0200 = (
                 f"|0200|{cod_original}|"
@@ -128,11 +136,11 @@ def gerar_0200(df_utilizados, arquivos_sped, log_erros=None):
             registrar_origem("0200", "SPED", "-", f"código item {cod_original}", origem_0200)
             encontrados += 1
 
-    print(f"[✓] Itens encontrados: {encontrados}")
-    print(f"[✗] Itens não encontrados: {nao_encontrados}")
+    print(f"[OK] Itens encontrados: {encontrados}")
+    print(f"[AVISO] Itens não encontrados: {nao_encontrados}")
 
     # 🔒 Remove duplicados mantendo ordem
-    registros_0200 = list(dict.fromkeys(registros_0200))
+    registros_0200 = deduplicar_preservando_ordem(registros_0200)
 
     return registros_0200, origem_0200
 
@@ -141,11 +149,7 @@ def gerar_0300_0305(df_utilizadas, df_ciap, log_erros=None):
     Gera os registros 0300 e 0305 para os itens do G125,
     com base na planilha 'Base dados CIAP'.
 
-    Correções aplicadas:
-    - Geração apenas por código de item único
-    - Normalização segura de códigos
-    - Remoção de duplicidades
-    - Blindagem contra multiplicação indevida
+    Gera um par 0300/0305 para cada código de item SPED único usado no G125.
     """
 
     registros = []
@@ -162,25 +166,17 @@ def gerar_0300_0305(df_utilizadas, df_ciap, log_erros=None):
     df_utilizadas = df_utilizadas.copy()
     df_ciap = df_ciap.copy()
 
-    df_utilizadas["código item sped"] = (
-        df_utilizadas["código item sped"]
-        .astype(str)
-        .str.strip()
-        .str.zfill(18)
-    )
-
-    df_ciap["código item sped"] = (
-        df_ciap["código item sped"]
-        .astype(str)
-        .str.strip()
-        .str.zfill(18)
-    )
+    df_utilizadas["código item sped"] = df_utilizadas["código item sped"].apply(normalizar_cod_item_sped)
+    df_ciap["código item sped"] = df_ciap["código item sped"].apply(normalizar_cod_item_sped)
+    df_utilizadas = df_utilizadas[df_utilizadas["código item sped"] != ""]
 
     # ===============================
     # 🔵 Trabalhar apenas com itens únicos
     # ===============================
 
-    itens_unicos = df_utilizadas["código item sped"].unique()
+    itens_unicos = deduplicar_preservando_ordem(
+        df_utilizadas["código item sped"].tolist()
+    )
 
     print(f"[INFO] Total de itens únicos para 0300/0305: {len(itens_unicos)}")
 
@@ -203,55 +199,77 @@ def gerar_0300_0305(df_utilizadas, df_ciap, log_erros=None):
             )
             continue
 
-        for idx_ciap, linha in linhas_ciap.iterrows():
-
-            ident_merc = str(linha.get("ident_merc", "")).strip()
-            descr_item = str(linha.get("descr_item", "")).strip()
-            cod_prnc = str(linha.get("cod_prnc", "")).strip()
-            cod_cta = str(linha.get("cod_cta", "")).strip()
-            cod_cccus = str(linha.get("cod_cccus", "")).strip()
-            func = str(linha.get("func", "")).strip()
-            vida_util = str(linha.get("vida_util", "")).strip()
-
-            # Campo 5 do 0300:
-            # Se ident_merc == "1" → deixar vazio
-            cod_principal = "" if ident_merc == "1" else cod_prnc
-
-            # Registro 0300
-            linha_0300 = (
-                f"|0300|{cod_item}|{ident_merc}|"
-                f"{descr_item}|{cod_principal}|{cod_cta}|048|"
-            )
-
-            # Registro 0305
-            linha_0305 = (
-                f"|0305|{cod_cccus}|{func}|{vida_util}|"
-            )
-
-            registros.append(linha_0300)
-            registros.append(linha_0305)
-
-            registrar_origem(
-                "0300",
+        if len(linhas_ciap) > 1:
+            print(f"[AVISO] Código item '{cod_item}' duplicado na Base dados CIAP. Usando a primeira ocorrência.")
+            registrar_erro(
+                "0300/0305",
+                cod_item,
                 "df_ciap",
-                idx_ciap,
-                f"cod_item: {cod_item}",
-                origem_0300
+                f"Código item {cod_item} duplicado no CIAP; usada a primeira ocorrência",
+                log_destino=log_erros
             )
 
-            registrar_origem(
-                "0305",
+        idx_ciap = linhas_ciap.index[0]
+        linha = linhas_ciap.iloc[0]
+
+        def campo_ciap(nome_coluna):
+            valor = linha.get(nome_coluna, "")
+            if eh_valor_vazio(valor):
+                return ""
+            if isinstance(valor, float) and valor.is_integer():
+                return str(int(valor))
+            return str(valor).strip()
+
+        ident_merc = campo_ciap("ident_merc")
+        descr_item = campo_ciap("descr_item")
+        cod_prnc = campo_ciap("cod_prnc")
+        cod_cta = campo_ciap("cod_cta")
+        cod_cccus = campo_ciap("cod_cccus")
+        func = campo_ciap("func")
+        vida_util = campo_ciap("vida_util")
+
+        if ident_merc == "1":
+            cod_principal = ""
+        elif ident_merc == "2":
+            cod_principal = cod_prnc
+        else:
+            cod_principal = ""
+            print(f"[AVISO] IDENT_MERC inválido para código item '{cod_item}': '{ident_merc}'. Campo COD_PRNC será deixado vazio.")
+            registrar_erro(
+                "0300/0305",
+                cod_item,
                 "df_ciap",
-                idx_ciap,
-                f"cod_item: {cod_item}",
-                origem_0305
+                f"IDENT_MERC inválido para o código item {cod_item}: {ident_merc}",
+                log_destino=log_erros
             )
 
-    # ===============================
-    # 🧹 Remover duplicados mantendo ordem
-    # ===============================
+        linha_0300 = (
+            f"|0300|{cod_item}|{ident_merc}|"
+            f"{descr_item}|{cod_principal}|{cod_cta}|048|"
+        )
 
-    registros = list(dict.fromkeys(registros))
+        linha_0305 = (
+            f"|0305|{cod_cccus}|{func}|{vida_util}|"
+        )
+
+        registros.append(linha_0300)
+        registros.append(linha_0305)
+
+        registrar_origem(
+            "0300",
+            "df_ciap",
+            idx_ciap,
+            f"cod_item: {cod_item}",
+            origem_0300
+        )
+
+        registrar_origem(
+            "0305",
+            "df_ciap",
+            idx_ciap,
+            f"cod_item: {cod_item}",
+            origem_0305
+        )
 
     print(f"[INFO] Total final de registros 0300/0305 gerados: {len(registros)}")
 
@@ -415,15 +433,18 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
     colunas_necessarias = ["dt_inc", "cod_ nat_cc", "ind_cta", "nível", "cod_cta", "nome_cta"]
 
     # CASO 1 – G126 existe: gerar com base no df_ciap
-    if registros_g126:
-        print("[INFO] G126 encontrado: gerando 0500 com base no df_ciap.")
+    if all(col in df_ciap.columns for col in colunas_necessarias):
+        print("[INFO] Tentando gerar 0500 com base no df_ciap.")
 
         for col in colunas_necessarias:
             if col not in df_ciap.columns:
                 raise ValueError(f"Coluna obrigatória '{col}' ausente no df_ciap.")
 
-        # Filtra apenas itens ativados
-        df_filtrado = df_ciap[df_ciap["item ativado"].str.lower().str.strip() == "sim"]
+        # Filtra apenas itens ativados quando a coluna existir.
+        if "item ativado" in df_ciap.columns:
+            df_filtrado = df_ciap[df_ciap["item ativado"].astype(str).str.lower().str.strip() == "sim"].copy()
+        else:
+            df_filtrado = df_ciap.copy()
         df_filtrado["cod_cta"] = df_filtrado["cod_cta"].apply(normalizar_cod_cta)
         # Gera todas as linhas com base nos itens
         for idx, row in df_filtrado.iterrows():
@@ -449,12 +470,13 @@ def gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
             registrar_origem("0500", origem, idx, f"cod_cta: {row['cod_cta']}", origem_0500)
 
         # Remove duplicadas
-        registros = list(set(registros))
+        registros = deduplicar_preservando_ordem(registros)
         print(f"[INFO] Total de registros 0500 gerados com base no df_ciap (deduplicado): {len(registros)}")
-        return registros, origem_0500
+        if registros:
+            return registros, origem_0500
 
     # CASO 2 – Sem G126 => buscar dados no SPED do mês anterior
-    print("[INFO] G126 não encontrado: tentando extrair 0500 do SPED do mês anterior.")
+    print("[INFO] 0500 não gerado pelo df_ciap: tentando extrair do SPED do mês anterior.")
 
     data_referencia = datetime(ano_atual, mes_atual, 1) - relativedelta(months=1)
     mes_anterior, ano_anterior = data_referencia.month, data_referencia.year
@@ -484,14 +506,13 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
     origem_0600 = []
     colunas_necessarias = ["dt_inc", "cod_cccus", "ccus"]
 
-    if registros_g126:
-        print("[INFO] G126 encontrado: gerando 0600 com base no df_ciap.")
+    if all(col in df_ciap.columns for col in colunas_necessarias):
+        print("[INFO] Tentando gerar 0600 com base no df_ciap.")
         for col in colunas_necessarias:
             if col not in df_ciap.columns:
                 raise ValueError(f"Coluna obrigatória '{col}' ausente no df_ciap.")
 
-        df_novos = df_ciap[
-        df_ciap["item novo"].astype(str).str.lower().str.strip() == "sim"]
+        df_novos = df_ciap
 
         df_limpo = df_novos[colunas_necessarias].drop_duplicates()
 
@@ -499,6 +520,8 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
             data_convertida = converter_data_excel_segura(row["dt_inc"])
 
             if data_convertida is None:
+                if log_erros is not None:
+                    registrar_erro("0600", idx, "N/A", "Data inválida", log_destino=log_erros)
                 continue
 
             dt_inclusao = data_convertida.strftime("%d%m%Y")
@@ -509,11 +532,13 @@ def gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual, ano_atual, log
             )
             registros.append(linha)
             registrar_origem("0600", 'df_ciap', idx, f"cod_cccus: {row['cod_cccus']}", origem_0600)
+        registros = deduplicar_preservando_ordem(registros)
         print(f"[INFO] Total de registros 0600 gerados com base no df_ciap: {len(registros)}")
-        return registros, origem_0600
+        if registros:
+            return registros, origem_0600
 
     # Sem G126, tentar buscar do SPED do mês anterior
-    print("[INFO] G126 não encontrado: tentando extrair 0600 do SPED do mês anterior.")
+    print("[INFO] 0600 não gerado pelo df_ciap: tentando extrair do SPED do mês anterior.")
     data_referencia = datetime(ano_atual, mes_atual, 1) - relativedelta(months=1)
     mes_anterior, ano_anterior = data_referencia.month, data_referencia.year
 

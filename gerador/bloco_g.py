@@ -5,7 +5,7 @@ import unicodedata
 from dateutil.relativedelta import relativedelta
 from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
-from helpers import registrar_erro
+from helpers import registrar_erro, normalizar_cod_item_sped
 from decimal import Decimal, ROUND_HALF_UP
 
 def normalizar_chave(chave_str):
@@ -260,12 +260,15 @@ def gerar_g110(
             f"Coluna para '{col_credito}' não encontrada na Base CIAP"
         )
 
-    codigos_utilizados = set(linhas_utilizadas["cod_item_sped"])
+    codigos_utilizados = {
+        normalizar_cod_item_sped(valor)
+        for valor in linhas_utilizadas["cod_item_sped"]
+        if normalizar_cod_item_sped(valor)
+    }
 
     df_filtrado = df_ciap[
         df_ciap["código item sped"]
-        .astype(str)
-        .str.zfill(18)
+        .apply(normalizar_cod_item_sped)
         .isin(codigos_utilizados)
     ]
 
@@ -330,8 +333,10 @@ def gerar_g125(df_ciap, mes, ano, modo="novo"):
         if str(row.get("parcelas restantes", "")).lower() == "encerrado":
             continue
 
-        raw_cod_item = str(row["código item sped"]).strip()
-        cod_item = raw_cod_item.zfill(18)
+        cod_item = normalizar_cod_item_sped(row.get("código item sped", ""))
+        if not cod_item:
+            print(f"[AVISO] G125: código item SPED vazio/inválido na linha: {row.to_dict()}")
+            continue
 
         icms_proprio = row.get("valor icms nota fiscal", 0)
         frete = row.get("valor do frete", 0)
@@ -420,14 +425,16 @@ def gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes, ano):
 
     # Mapeamento cod_item -> índice técnico do G125
     lookup_item = {
-        str(row["cod_item_sped"]): idx
+        normalizar_cod_item_sped(row["cod_item_sped"]): idx
         for idx, row in linhas_utilizadas.iterrows()
+        if normalizar_cod_item_sped(row["cod_item_sped"])
     }
 
     for _, linha in df_novos.iterrows():
 
-        raw_cod_item = str(linha["código item sped"]).strip()
-        cod_item = raw_cod_item.zfill(18)
+        cod_item = normalizar_cod_item_sped(linha.get("código item sped", ""))
+        if not cod_item:
+            continue
 
         if cod_item not in lookup_item:
             continue
@@ -508,13 +515,15 @@ def gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes, ano):
     return registros_g126_map, registros_g126_lista, total_aprop
 
 
-def gerar_g130(df_utilizados, arquivos_sped,log_erros=None):
+def gerar_g130(df_utilizados, arquivos_sped,log_erros=None, retornar_mapa=False):
     """
     Gera os registros G130 com base nas notas utilizadas no G125 e nos arquivos SPED.
     """
     if log_erros is None:
         log_erros = []
     registros = []
+    registros_map = {}
+    c100_cache = {}
     for idx, linha in df_utilizados.iterrows():
         chave_bruta = linha.get("chave xml", "")
         chave = normalizar_chave(chave_bruta)
@@ -542,7 +551,10 @@ def gerar_g130(df_utilizados, arquivos_sped,log_erros=None):
             print(f"[AVISO] Linha {idx}: Nenhum SPED encontrado para {mes:02d}/{ano}.")
             continue
 
-        c100_dict = extrair_c100_dados(arquivos_filtrados)
+        cache_key = (mes, ano)
+        if cache_key not in c100_cache:
+            c100_cache[cache_key] = extrair_c100_dados(arquivos_filtrados)
+        c100_dict = c100_cache[cache_key]
         if chave not in c100_dict:
             print(f"[AVISO] Linha {idx}: Chave NFe {chave} não encontrada no C100.")
             registrar_erro("G130", str(linha.to_dict()), "Desconhecido", f"Chave NFe {chave} não encontrada no C100.", log_erros)
@@ -576,15 +588,22 @@ def gerar_g130(df_utilizados, arquivos_sped,log_erros=None):
         )
 
         registros.append(linha_g130)
+        cod_item = normalizar_cod_item_sped(linha.get("cod_item_sped", linha.get("código item sped", "")))
+        if cod_item:
+            registros_map.setdefault(cod_item, []).append(linha_g130)
 
     print(f"[INFO] G130: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
+    if retornar_mapa:
+        return registros, registros_map
     return registros
 
-def gerar_g140(df_utilizados, arquivos_sped, log_erros=None):
+def gerar_g140(df_utilizados, arquivos_sped, log_erros=None, retornar_mapa=False):
     """
     Gera os registros G140 com base nos itens utilizados no G125 e dados dos arquivos SPED.
     """
     registros = []
+    registros_map = {}
+    c170_cache = {}
     if log_erros is None:
         log_erros = []
     df_utilizados = df_utilizados.copy()
@@ -613,14 +632,19 @@ def gerar_g140(df_utilizados, arquivos_sped, log_erros=None):
             print(f"[AVISO] Linha {idx}: Nenhum SPED encontrado para {mes:02d}/{ano}.")
             continue
 
-        c170_dict = extrair_c170_dados(arquivos_filtrados)
+        cache_key = (mes, ano)
+        if cache_key not in c170_cache:
+            c170_cache[cache_key] = extrair_c170_dados(arquivos_filtrados)
+        c170_dict = c170_cache[cache_key]
         if chave not in c170_dict:
             print(f"[AVISO] Linha {idx}: Chave NFe {chave} não encontrada nos registros C170.")
             registrar_erro("G140", str(linha.to_dict()), "Desconhecido", f"Chave NFe {chave} não encontrada no C170.", log_erros)
             continue
 
-        raw_cod_item = str(linha.get("código item sped", "")).strip()
-        cod_item_sped = re.sub(r"[^\d]", "", raw_cod_item).zfill(18)
+        cod_item_sped = normalizar_cod_item_sped(linha.get("cod_item_sped", linha.get("código item sped", "")))
+        if not cod_item_sped:
+            registrar_erro("G140", str(linha.to_dict()), "Desconhecido", "Código item SPED ausente ou inválido.", log_erros)
+            continue
         icms_proprio = (linha.get("valor icms nota fiscal", ""))
         frete_raw = linha.get("valor do frete", 0)
         frete = "0" if pd.isna(frete_raw) else (frete_raw)
@@ -629,7 +653,7 @@ def gerar_g140(df_utilizados, arquivos_sped, log_erros=None):
 
         encontrou = False
         for c170 in c170_dict[chave]:
-            codigo_item_c170 = str(c170.get("codigo_item", "")).zfill(18)
+            codigo_item_c170 = normalizar_cod_item_sped(c170.get("codigo_item", ""))
 
             if codigo_item_c170 == cod_item_sped:
                 numero_item = c170.get("numero_item", "").zfill(3)
@@ -642,6 +666,7 @@ def gerar_g140(df_utilizados, arquivos_sped, log_erros=None):
                     f"|G140|{numero_item}|{cod_item_sped}|{quantidade}|{unidade}|{format_valor(icms_proprio)}|0|{format_valor(frete)}|{format_valor(difal)}|"
                 )
                 registros.append(linha_g140)
+                registros_map.setdefault(cod_item_sped, []).append(linha_g140)
                 encontrou = True
                 break
 
@@ -649,6 +674,8 @@ def gerar_g140(df_utilizados, arquivos_sped, log_erros=None):
             print(f"[AVISO] Linha {idx}: Código item {cod_item_sped} não encontrado nos registros C170 da chave {chave}.")
 
     print(f"[INFO] G140: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
+    if retornar_mapa:
+        return registros, registros_map
     return registros
 
 def gerar_bloco_g_completo(
@@ -656,7 +683,9 @@ def gerar_bloco_g_completo(
     registros_g125,
     registros_g130,
     registros_g140,
-    registros_g126_map
+    registros_g126_map,
+    registros_g130_map=None,
+    registros_g140_map=None
 ):
     bloco = []
 
@@ -682,12 +711,19 @@ def gerar_bloco_g_completo(
                 bloco.append(g126)
 
         # 🔵 Inserir G130 (somente itens IM)
-        if idx_g130 < len(registros_g130):
+        partes_g125 = linha.split("|")
+        cod_item_g125 = normalizar_cod_item_sped(partes_g125[2] if len(partes_g125) > 2 else "")
+
+        if registros_g130_map is not None:
+            bloco.extend(registros_g130_map.get(cod_item_g125, []))
+        elif idx_g130 < len(registros_g130):
             bloco.append(registros_g130[idx_g130])
             idx_g130 += 1
 
         # 🔵 Inserir G140
-        if idx_g140 < len(registros_g140):
+        if registros_g140_map is not None:
+            bloco.extend(registros_g140_map.get(cod_item_g125, []))
+        elif idx_g140 < len(registros_g140):
             bloco.append(registros_g140[idx_g140])
             idx_g140 += 1
 
@@ -708,7 +744,10 @@ def gerar_bloco_g_consolidado(
     registros_g125_novos,
     registros_g126_map,
     registros_g130,
-    registros_g140
+    registros_g140,
+    linhas_novos=None,
+    registros_g130_map=None,
+    registros_g140_map=None
 ):
 
     bloco = []
@@ -743,12 +782,19 @@ def gerar_bloco_g_consolidado(
                 bloco.append(g126)
 
         # 🔵 G130 correspondente
-        if idx_g130 < len(registros_g130):
+        partes_g125 = linha.split("|")
+        cod_item_g125 = normalizar_cod_item_sped(partes_g125[2] if len(partes_g125) > 2 else "")
+
+        if registros_g130_map is not None:
+            bloco.extend(registros_g130_map.get(cod_item_g125, []))
+        elif idx_g130 < len(registros_g130):
             bloco.append(registros_g130[idx_g130])
             idx_g130 += 1
 
         # 🔵 G140 correspondente
-        if idx_g140 < len(registros_g140):
+        if registros_g140_map is not None:
+            bloco.extend(registros_g140_map.get(cod_item_g125, []))
+        elif idx_g140 < len(registros_g140):
             bloco.append(registros_g140[idx_g140])
             idx_g140 += 1
 

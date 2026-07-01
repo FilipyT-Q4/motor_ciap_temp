@@ -23,8 +23,8 @@ def main():
     df_0190 = planilhas["reg_0190"]
     # Etapa 3: Passar para os módulos de geração de blocos (Bloco G etc.)
     registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=mes, ano=ano)
-    registros_g126, total_aprop = gerar_g126(df_fator, df_ciap, mes=mes, ano=ano)
-    linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, mes=mes, ano=ano, outros_creditos=total_aprop)
+    registros_g126_map, registros_g126_lista, total_aprop = gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes=mes, ano=ano)
+    linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, linhas_utilizadas, mes=mes, ano=ano, outros_creditos=total_aprop)
     registros_g130 = gerar_g130(linhas_utilizadas, arquivos_sped)
     registros_g140 = gerar_g140(linhas_utilizadas,arquivos_sped)
     bloco_g = gerar_bloco_g_completo(
@@ -32,7 +32,7 @@ def main():
     registros_g125=registros_g125,
     registros_g130=registros_g130,
     registros_g140=registros_g140,
-    registros_g126=registros_g126
+    registros_g126_map=registros_g126_map
 )
     #for linha in bloco_g:
         #print(linha)
@@ -41,15 +41,25 @@ def main():
     #for linha in registros_0200:
         #print(linha)
     registros_0300_0305, origem_0300, origem_0305 = gerar_0300_0305(linhas_utilizadas, df_ciap)
-    registros_0300_fmt = anexar_origem_registros(
-    [r for r in registros_0300_0305 if r.startswith("|0300|")],
-    origem_0300)
-    registros_0305_fmt = anexar_origem_registros(
-    [r for r in registros_0300_0305 if r.startswith("|0305|")],
-    origem_0305)
 
-# Concatenar novamente para salvar no Excel na aba única '0300_0305'
-    registros_0300_0305_fmt = registros_0300_fmt + registros_0305_fmt
+    origem_0300_iter = iter(origem_0300)
+    origem_0305_iter = iter(origem_0305)
+    registros_0300_0305_fmt = []
+
+    for registro in registros_0300_0305:
+        if registro.startswith("|0300|"):
+            origem = next(origem_0300_iter, {})
+        elif registro.startswith("|0305|"):
+            origem = next(origem_0305_iter, {})
+        else:
+            origem = {}
+
+        registros_0300_0305_fmt.append([
+            registro,
+            origem.get("linha", ""),
+            origem.get("detalhe", "")
+        ])
+
     #for linha in registros_0300_0305:
         #print(linha)
     registros_0150, origem_0150 = gerar_0150_completa(registros_g130, arquivos_sped)
@@ -59,11 +69,11 @@ def main():
     registros_0190 = gerar_0190(df_0190, registros_g140,arquivo_base)
     #for linha in registros_0190:
         #print(linha)
-    registros_0500, origem_0500 = gerar_0500(df_ciap, arquivos_sped, registros_g126, mes_atual=mes, ano_atual=ano)
+    registros_0500, origem_0500 = gerar_0500(df_ciap, arquivos_sped, registros_g126_lista, mes_atual=mes, ano_atual=ano)
     registros_0500_fmt = anexar_origem_registros(registros_0500,origem_0500)
     #for linha in registros_0500:
         #print(linha)
-    registros_0600, origem_0600 = gerar_0600(df_ciap, arquivos_sped, registros_g126, mes_atual=mes, ano_atual=ano)
+    registros_0600, origem_0600 = gerar_0600(df_ciap, arquivos_sped, registros_g126_lista, mes_atual=mes, ano_atual=ano)
     registros_0600_fmt = anexar_origem_registros(registros_0600, origem_0600)
     #for linha in registros_0600:
         #print(linha)

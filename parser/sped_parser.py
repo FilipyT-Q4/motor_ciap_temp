@@ -2,6 +2,7 @@ import os
 import tkinter as tk
 from tkinter import filedialog
 import re
+from helpers import normalizar_cod_item_sped, deduplicar_preservando_ordem
 
 def selecionar_pasta_speds():
     root = tk.Tk()
@@ -93,7 +94,7 @@ def extrair_c100_dados(arquivos_sped):
                         cod_mod = partes[5].strip()
                         serie = partes[7].strip()
                         numero = partes[8].strip()
-                        chave = partes[9].strip()
+                        chave = re.sub(r"\D", "", partes[9].strip())
                         data_emissao = partes[10].strip()
                     except Exception as e:
                         print(f"[ERRO] Parsing da linha C100 falhou: {e}")
@@ -134,12 +135,14 @@ def extrair_c170_dados(arquivos_sped):
         for linha in linhas:
             if linha.startswith("|C100|"):
                 campos = linha.strip().split("|")
-                chave_atual = campos[9].strip()  # campo da chave NFe
+                chave_atual = re.sub(r"\D", "", campos[9].strip())  # campo da chave NFe
             if linha.startswith("|C170|"):
                 campos = linha.strip().split("|")
                 try:
                     numero_item = campos[2].zfill(3)
-                    codigo_item = campos[3].zfill(18)
+                    codigo_item = normalizar_cod_item_sped(campos[3])
+                    if not codigo_item:
+                        continue
                     quantidade = str(campos[5])
                     unidade = campos[6].strip()
 
@@ -176,7 +179,9 @@ def extrair_0200_dados(arquivos_sped):
                         continue
 
                     cod_item_raw = partes[2].strip()
-                    cod_item = re.sub(r"[^\d]", "", cod_item_raw).zfill(18)
+                    cod_item = normalizar_cod_item_sped(cod_item_raw)
+                    if not cod_item:
+                        continue
 
                     registros_0200[cod_item] = {
                         "descricao_item": partes[3].strip(),
@@ -192,8 +197,8 @@ def extrair_0200_dados(arquivos_sped):
         except Exception as e:
             print(f"[ERRO] Falha ao abrir {caminho}: {e}")
 
-        print(f"[INFO] Total de registros 0200 extraídos: {len(registros_0200)}")
-        return registros_0200
+    print(f"[INFO] Total de registros 0200 extraídos: {len(registros_0200)}")
+    return registros_0200
 def extrair_0150_dados(arquivos_sped):
     """
     Extrai os dados dos registros 0150 dos arquivos sped e retorna um dicionario com as informações pertinentes estruturado por codigo participante
@@ -242,7 +247,7 @@ def extrair_0500_dados(arquivos_sped):
     Retorna:
         Lista de linhas completas do registro 0500 (sem duplicatas idênticas).
     """
-    registros_0500 = set()  # usamos set() para eliminar apenas duplicatas exatas
+    registros_0500 = []
     padrao_0500 = re.compile(
         r"\|0500\|(\d{8})\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|"
     )
@@ -256,11 +261,11 @@ def extrair_0500_dados(arquivos_sped):
                         if match:
                             # monta a linha completa padronizada
                             linha_formatada = "|0500|" + "|".join(match.groups()) + "|"
-                            registros_0500.add(linha_formatada)
+                            registros_0500.append(linha_formatada)
         except Exception as e:
             print(f"[ERRO] Falha ao ler {arquivo}: {e}")
 
-    registros_0500 = list(registros_0500)  # converte de volta para lista
+    registros_0500 = deduplicar_preservando_ordem(registros_0500)
     print(f"[INFO] Total de registros 0500 extraídos (únicos): {len(registros_0500)}")
     return registros_0500
 
@@ -275,7 +280,7 @@ def extrair_0600_dados(arquivos_sped):
     Retorna:
         Lista com os registros 0600 únicos formatados.
     """
-    registros_0600 = set()
+    registros_0600 = []
     padrao_0600 = re.compile(r"\|0600\|(\d{8})\|([^|]*)\|([^|]*)\|")
 
     for arquivo in arquivos_sped:
@@ -286,13 +291,13 @@ def extrair_0600_dados(arquivos_sped):
                         match = padrao_0600.match(linha.strip())
                         if match:
                             linha_formatada = "|0600|" + "|".join(match.groups()) + "|"
-                            registros_0600.add(linha_formatada)
+                            registros_0600.append(linha_formatada)
 
 
         except Exception as e:
             print(f"[ERRO] Falha ao ler {arquivo}: {e}")
     
-    registros_0600 = list(registros_0600)
+    registros_0600 = deduplicar_preservando_ordem(registros_0600)
     print(f"[INFO] Total de registros 0600 extraídos: {len(registros_0600)}")
     return registros_0600
 

@@ -198,6 +198,8 @@ class ExecucaoFrame(tb.Frame):
             total_aprop = 0
             registros_g130 = []
             registros_g140 = []
+            registros_g130_map = {}
+            registros_g140_map = {}
             g110_novo = None
             bloco_g_novos = []
 
@@ -212,16 +214,18 @@ class ExecucaoFrame(tb.Frame):
                     ano=self.ano
                 )
 
-                registros_g130 = gerar_g130(
+                registros_g130, registros_g130_map = gerar_g130(
                     linhas_novo,
                     self.arquivos_sped,
-                    log_erros=log_erros
+                    log_erros=log_erros,
+                    retornar_mapa=True
                 )
 
-                registros_g140 = gerar_g140(
+                registros_g140, registros_g140_map = gerar_g140(
                     linhas_novo,
                     self.arquivos_sped,
-                    log_erros=log_erros
+                    log_erros=log_erros,
+                    retornar_mapa=True
                 )
 
                 g110_novo = gerar_g110(
@@ -262,7 +266,10 @@ class ExecucaoFrame(tb.Frame):
                 registros_g125_novos=registros_g125_novo,
                 registros_g126_map=registros_g126_map,
                 registros_g130=registros_g130,
-                registros_g140=registros_g140
+                registros_g140=registros_g140,
+                linhas_novos=linhas_novo,
+                registros_g130_map=registros_g130_map,
+                registros_g140_map=registros_g140_map
             )
             validacao = validar_bloco_g(
                 bloco_g_completo,
@@ -442,6 +449,8 @@ class ExecucaoFrame(tb.Frame):
             total_aprop = 0
             registros_g130 = []
             registros_g140 = []
+            registros_g130_map = {}
+            registros_g140_map = {}
             g110_novo = None
 
             # 🔐 Só executa se houver registros G125 novos válidos
@@ -455,8 +464,16 @@ class ExecucaoFrame(tb.Frame):
                     ano=self.ano
                 )
 
-                registros_g130 = gerar_g130(linhas_novo, self.arquivos_sped)
-                registros_g140 = gerar_g140(linhas_novo, self.arquivos_sped)
+                registros_g130, registros_g130_map = gerar_g130(
+                    linhas_novo,
+                    self.arquivos_sped,
+                    retornar_mapa=True
+                )
+                registros_g140, registros_g140_map = gerar_g140(
+                    linhas_novo,
+                    self.arquivos_sped,
+                    retornar_mapa=True
+                )
 
                 g110_novo = gerar_g110(
                     registros_g125_novo,
@@ -492,7 +509,10 @@ class ExecucaoFrame(tb.Frame):
                 registros_g125_novos=registros_g125_novo,
                 registros_g126_map=registros_g126_map,
                 registros_g130=registros_g130,
-                registros_g140=registros_g140
+                registros_g140=registros_g140,
+                linhas_novos=linhas_novo,
+                registros_g130_map=registros_g130_map,
+                registros_g140_map=registros_g140_map
             )
 
             # ==========================================================
