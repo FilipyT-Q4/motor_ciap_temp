@@ -5,6 +5,7 @@ import unittest
 import pandas as pd
 
 from gerador.outros_blocos import gerar_0200, gerar_0300_0305
+from gerador.bloco_g import gerar_bloco_g_completo, gerar_g130, gerar_g140
 from helpers import (
     normalizar_cod_item_sped,
     normalizar_cod_item_sped_sem_sufixo_ciap,
@@ -185,6 +186,172 @@ class TxtEntregaTests(unittest.TestCase):
 
         for registro, quantidade in contagem_real.items():
             self.assertEqual(contagem_9900[registro], quantidade)
+
+
+class BlocoGAssociacaoTests(unittest.TestCase):
+    def _chave(self, numero):
+        return str(numero).zfill(44)
+
+    def _linha_c100(self, chave, participante, numero):
+        return (
+            f"|C100|0|1|{participante}|55|00|001|{numero}|"
+            f"{chave}|01012026|01012026|100|"
+        )
+
+    def _linha_c170(self, cod_item, quantidade="1", unidade="UN"):
+        return f"|C170|1|{cod_item}|Item teste|{quantidade}|{unidade}|100|"
+
+    def _df_g125(self, linhas):
+        dados = []
+        for seq, (cod_item, chave) in enumerate(linhas):
+            dados.append({
+                "cod_item_sped": cod_item,
+                "tipo_mov": "IM",
+                "_g125_seq": seq,
+                "chave xml": chave,
+                "dtlçto": "01012026",
+                "valor icms nota fiscal": "10,00",
+                "valor do frete": "0",
+                "valor do difal": "0",
+            })
+        return pd.DataFrame(dados)
+
+    def _registros_g125(self, codigos):
+        return [
+            f"|G125|{cod_item}|01012026|IM|10,00|0,00|0,00|0,00|001|10,00|"
+            for cod_item in codigos
+        ]
+
+    def test_falha_no_meio_nao_desloca_g130_g140_seguintes(self):
+        codigos = [
+            "000000000000000001",
+            "000000000000000002",
+            "000000000000000003",
+        ]
+        chave1 = self._chave(1)
+        chave2 = self._chave(2)
+        chave3 = self._chave(3)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sped = os.path.join(tmpdir, "SPED_2026_01.txt")
+            with open(sped, "w", encoding="ISO-8859-1") as arquivo:
+                arquivo.write("\n".join([
+                    self._linha_c100(chave1, "P1", "101"),
+                    self._linha_c170(codigos[0], "5"),
+                    self._linha_c100(chave3, "P3", "103"),
+                    self._linha_c170(codigos[2], "7"),
+                ]) + "\n")
+
+            df = self._df_g125([
+                (codigos[0], chave1),
+                (codigos[1], chave2),
+                (codigos[2], chave3),
+            ])
+            registros_g130, mapa_g130 = gerar_g130(df, [sped], log_erros=[], retornar_mapa=True)
+            registros_g140, mapa_g140 = gerar_g140(df, [sped], log_erros=[], retornar_mapa=True)
+
+        bloco = gerar_bloco_g_completo(
+            registros_g110="|G110|01012026|31012026|0|0|0|0|0|0|0|",
+            registros_g125=self._registros_g125(codigos),
+            registros_g130=registros_g130,
+            registros_g140=registros_g140,
+            registros_g126_map={},
+            registros_g130_map=mapa_g130,
+            registros_g140_map=mapa_g140,
+        )
+
+        idx_g125_2 = bloco.index(self._registros_g125(codigos)[1])
+        idx_g125_3 = bloco.index(self._registros_g125(codigos)[2])
+        self.assertNotIn("|G130|", "\n".join(bloco[idx_g125_2 + 1:idx_g125_3]))
+        self.assertTrue(bloco[idx_g125_3 + 1].startswith("|G130|0|P3|55|001|000000103|"))
+        self.assertTrue(bloco[idx_g125_3 + 2].startswith(f"|G140|001|{codigos[2]}|7|UN|"))
+
+    def test_cod_item_repetido_nao_agrupa_filhos_no_primeiro_g125(self):
+        cod_item = "000000000000000001"
+        chave1 = self._chave(11)
+        chave2 = self._chave(12)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sped = os.path.join(tmpdir, "SPED_2026_01.txt")
+            with open(sped, "w", encoding="ISO-8859-1") as arquivo:
+                arquivo.write("\n".join([
+                    self._linha_c100(chave1, "P1", "201"),
+                    self._linha_c170(cod_item, "2"),
+                    self._linha_c100(chave2, "P2", "202"),
+                    self._linha_c170(cod_item, "9"),
+                ]) + "\n")
+
+            df = self._df_g125([(cod_item, chave1), (cod_item, chave2)])
+            registros_g130, mapa_g130 = gerar_g130(df, [sped], log_erros=[], retornar_mapa=True)
+            registros_g140, mapa_g140 = gerar_g140(df, [sped], log_erros=[], retornar_mapa=True)
+
+        bloco = gerar_bloco_g_completo(
+            registros_g110="|G110|01012026|31012026|0|0|0|0|0|0|0|",
+            registros_g125=self._registros_g125([cod_item, cod_item]),
+            registros_g130=registros_g130,
+            registros_g140=registros_g140,
+            registros_g126_map={},
+            registros_g130_map=mapa_g130,
+            registros_g140_map=mapa_g140,
+        )
+
+        g125_indices = [i for i, linha in enumerate(bloco) if linha.startswith("|G125|")]
+        self.assertTrue(bloco[g125_indices[0] + 1].startswith("|G130|0|P1|55|001|000000201|"))
+        self.assertTrue(bloco[g125_indices[0] + 2].startswith(f"|G140|001|{cod_item}|2|UN|"))
+        self.assertTrue(bloco[g125_indices[1] + 1].startswith("|G130|0|P2|55|001|000000202|"))
+        self.assertTrue(bloco[g125_indices[1] + 2].startswith(f"|G140|001|{cod_item}|9|UN|"))
+
+    def test_g130_permanece_quando_g140_falha(self):
+        cod_item = "000000000000000001"
+        chave = self._chave(21)
+        log_erros = []
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sped = os.path.join(tmpdir, "SPED_2026_01.txt")
+            with open(sped, "w", encoding="ISO-8859-1") as arquivo:
+                arquivo.write("\n".join([
+                    self._linha_c100(chave, "P1", "301"),
+                    self._linha_c170("000000000000000999", "4"),
+                ]) + "\n")
+
+            df = self._df_g125([(cod_item, chave)])
+            registros_g130, mapa_g130 = gerar_g130(df, [sped], log_erros=log_erros, retornar_mapa=True)
+            registros_g140, mapa_g140 = gerar_g140(df, [sped], log_erros=log_erros, retornar_mapa=True)
+
+        bloco = gerar_bloco_g_completo(
+            registros_g110="|G110|01012026|31012026|0|0|0|0|0|0|0|",
+            registros_g125=self._registros_g125([cod_item]),
+            registros_g130=registros_g130,
+            registros_g140=registros_g140,
+            registros_g126_map={},
+            registros_g130_map=mapa_g130,
+            registros_g140_map=mapa_g140,
+        )
+
+        self.assertEqual(len([linha for linha in bloco if linha.startswith("|G130|")]), 1)
+        self.assertEqual(len([linha for linha in bloco if linha.startswith("|G140|")]), 0)
+        self.assertTrue(any(erro["Origem"] == "G140" for erro in log_erros))
+
+    def test_g140_busca_c170_sem_sufixo_mas_preserva_codigo_g125(self):
+        cod_item_g125 = "000000000000000123A"
+        cod_item_c170 = "000000000000000123"
+        chave = self._chave(31)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sped = os.path.join(tmpdir, "SPED_2026_01.txt")
+            with open(sped, "w", encoding="ISO-8859-1") as arquivo:
+                arquivo.write("\n".join([
+                    self._linha_c100(chave, "P1", "401"),
+                    self._linha_c170(cod_item_c170, "3", "UN"),
+                ]) + "\n")
+
+            df = self._df_g125([(cod_item_g125, chave)])
+            registros_g140, mapa_g140 = gerar_g140(df, [sped], log_erros=[], retornar_mapa=True)
+
+        self.assertEqual(registros_g140, [
+            f"|G140|001|{cod_item_g125}|3|UN|10,00|0|0,00|0,00|"
+        ])
+        self.assertEqual(mapa_g140, {0: registros_g140})
 
 
 if __name__ == "__main__":

@@ -25,14 +25,16 @@ def main():
     registros_g125, linhas_utilizadas = gerar_g125(df_ciap, mes=mes, ano=ano)
     registros_g126_map, registros_g126_lista, total_aprop = gerar_g126(df_fator, df_ciap, linhas_utilizadas, mes=mes, ano=ano)
     linha_g110 = gerar_g110(registros_g125, df_fator, df_ciap, linhas_utilizadas, mes=mes, ano=ano, outros_creditos=total_aprop)
-    registros_g130 = gerar_g130(linhas_utilizadas, arquivos_sped)
-    registros_g140 = gerar_g140(linhas_utilizadas,arquivos_sped)
+    registros_g130, registros_g130_map = gerar_g130(linhas_utilizadas, arquivos_sped, retornar_mapa=True)
+    registros_g140, registros_g140_map = gerar_g140(linhas_utilizadas, arquivos_sped, retornar_mapa=True)
     bloco_g = gerar_bloco_g_completo(
     registros_g110=linha_g110,
     registros_g125=registros_g125,
     registros_g130=registros_g130,
     registros_g140=registros_g140,
-    registros_g126_map=registros_g126_map
+    registros_g126_map=registros_g126_map,
+    registros_g130_map=registros_g130_map,
+    registros_g140_map=registros_g140_map
 )
     #for linha in bloco_g:
         #print(linha)

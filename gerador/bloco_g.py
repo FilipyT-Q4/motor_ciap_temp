@@ -5,7 +5,11 @@ import unicodedata
 from dateutil.relativedelta import relativedelta
 from parser.sped_parser import extrair_c100_dados, filtrar_arquivos_relevantes, extrair_c170_dados
 import re
-from helpers import registrar_erro, normalizar_cod_item_sped
+from helpers import (
+    registrar_erro,
+    normalizar_cod_item_sped,
+    normalizar_cod_item_sped_sem_sufixo_ciap,
+)
 from decimal import Decimal, ROUND_HALF_UP
 
 def normalizar_chave(chave_str):
@@ -368,6 +372,7 @@ def gerar_g125(df_ciap, mes, ano, modo="novo"):
         row_dict["data_mov"] = data_mov
         row_dict["cod_item_sped"] = cod_item
         row_dict["tipo_mov"] = tipo_mov
+        row_dict["_g125_seq"] = len(linhas_utilizadas)
         linhas_utilizadas.append(row_dict)
         
 
@@ -524,7 +529,16 @@ def gerar_g130(df_utilizados, arquivos_sped,log_erros=None, retornar_mapa=False)
     registros = []
     registros_map = {}
     c100_cache = {}
-    for idx, linha in df_utilizados.iterrows():
+    for pos, (idx, linha) in enumerate(df_utilizados.iterrows()):
+        if str(linha.get("tipo_mov", "")).strip().upper() != "IM":
+            continue
+
+        seq_g125 = linha.get("_g125_seq", pos)
+        try:
+            seq_g125 = int(seq_g125)
+        except Exception:
+            seq_g125 = pos
+
         chave_bruta = linha.get("chave xml", "")
         chave = normalizar_chave(chave_bruta)
 
@@ -577,7 +591,7 @@ def gerar_g130(df_utilizados, arquivos_sped,log_erros=None, retornar_mapa=False)
             print(f"[ERRO] Linha {idx}: Data de emissão inválida na chave {chave}: {e}")
             continue
 
-        ind_emit = str(dados.get("ind_emit", "0"))
+        ind_emit = str(dados.get("ind_emit", dados.get("emitente", "0")))
         cod_part = str(dados.get("cod_part", "")).strip()
         cod_mod = str(dados.get("cod_mod", "")).zfill(2)  # Ex: 55
         serie = str(dados.get("serie", "")).zfill(3)      # Ex: 001
@@ -588,9 +602,7 @@ def gerar_g130(df_utilizados, arquivos_sped,log_erros=None, retornar_mapa=False)
         )
 
         registros.append(linha_g130)
-        cod_item = normalizar_cod_item_sped(linha.get("cod_item_sped", linha.get("código item sped", "")))
-        if cod_item:
-            registros_map.setdefault(cod_item, []).append(linha_g130)
+        registros_map.setdefault(seq_g125, []).append(linha_g130)
 
     print(f"[INFO] G130: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
     if retornar_mapa:
@@ -607,7 +619,16 @@ def gerar_g140(df_utilizados, arquivos_sped, log_erros=None, retornar_mapa=False
     if log_erros is None:
         log_erros = []
     df_utilizados = df_utilizados.copy()
-    for idx, linha in df_utilizados.iterrows():
+    for pos, (idx, linha) in enumerate(df_utilizados.iterrows()):
+        if str(linha.get("tipo_mov", "")).strip().upper() != "IM":
+            continue
+
+        seq_g125 = linha.get("_g125_seq", pos)
+        try:
+            seq_g125 = int(seq_g125)
+        except Exception:
+            seq_g125 = pos
+
         chave = normalizar_chave(linha.get("chave xml", ""))
 
         if not chave or len(chave) != 44:
@@ -641,8 +662,9 @@ def gerar_g140(df_utilizados, arquivos_sped, log_erros=None, retornar_mapa=False
             registrar_erro("G140", str(linha.to_dict()), "Desconhecido", f"Chave NFe {chave} não encontrada no C170.", log_erros)
             continue
 
-        cod_item_sped = normalizar_cod_item_sped(linha.get("cod_item_sped", linha.get("código item sped", "")))
-        if not cod_item_sped:
+        cod_item_sped_original = normalizar_cod_item_sped(linha.get("cod_item_sped", linha.get("código item sped", "")))
+        cod_item_sped_base = normalizar_cod_item_sped_sem_sufixo_ciap(cod_item_sped_original)
+        if not cod_item_sped_original or not cod_item_sped_base:
             registrar_erro("G140", str(linha.to_dict()), "Desconhecido", "Código item SPED ausente ou inválido.", log_erros)
             continue
         icms_proprio = (linha.get("valor icms nota fiscal", ""))
@@ -653,9 +675,9 @@ def gerar_g140(df_utilizados, arquivos_sped, log_erros=None, retornar_mapa=False
 
         encontrou = False
         for c170 in c170_dict[chave]:
-            codigo_item_c170 = normalizar_cod_item_sped(c170.get("codigo_item", ""))
+            codigo_item_c170 = normalizar_cod_item_sped_sem_sufixo_ciap(c170.get("codigo_item", ""))
 
-            if codigo_item_c170 == cod_item_sped:
+            if codigo_item_c170 == cod_item_sped_base:
                 numero_item = c170.get("numero_item", "").zfill(3)
                 quantidade = str(c170.get('quantidade', 0))
                 unidade = c170.get("unidade", "").strip().upper()
@@ -663,15 +685,16 @@ def gerar_g140(df_utilizados, arquivos_sped, log_erros=None, retornar_mapa=False
                     unidade = "PEC"
 
                 linha_g140 = (
-                    f"|G140|{numero_item}|{cod_item_sped}|{quantidade}|{unidade}|{format_valor(icms_proprio)}|0|{format_valor(frete)}|{format_valor(difal)}|"
+                    f"|G140|{numero_item}|{cod_item_sped_original}|{quantidade}|{unidade}|{format_valor(icms_proprio)}|0|{format_valor(frete)}|{format_valor(difal)}|"
                 )
                 registros.append(linha_g140)
-                registros_map.setdefault(cod_item_sped, []).append(linha_g140)
+                registros_map.setdefault(seq_g125, []).append(linha_g140)
                 encontrou = True
                 break
 
         if not encontrou:
-            print(f"[AVISO] Linha {idx}: Código item {cod_item_sped} não encontrado nos registros C170 da chave {chave}.")
+            print(f"[AVISO] Linha {idx}: Código item {cod_item_sped_original} (base {cod_item_sped_base}) não encontrado nos registros C170 da chave {chave}.")
+            registrar_erro("G140", str(linha.to_dict()), "Desconhecido", f"Código item {cod_item_sped_original} (base {cod_item_sped_base}) não encontrado nos registros C170 da chave {chave}.", log_erros)
 
     print(f"[INFO] G140: {len(registros)} gerados a partir de {len(df_utilizados)} itens G125.")
     if retornar_mapa:
@@ -712,18 +735,18 @@ def gerar_bloco_g_completo(
 
         # 🔵 Inserir G130 (somente itens IM)
         partes_g125 = linha.split("|")
-        cod_item_g125 = normalizar_cod_item_sped(partes_g125[2] if len(partes_g125) > 2 else "")
+        tipo_mov_g125 = partes_g125[4].strip().upper() if len(partes_g125) > 4 else ""
 
-        if registros_g130_map is not None:
-            bloco.extend(registros_g130_map.get(cod_item_g125, []))
-        elif idx_g130 < len(registros_g130):
+        if tipo_mov_g125 == "IM" and registros_g130_map is not None:
+            bloco.extend(registros_g130_map.get(idx_item, []))
+        elif tipo_mov_g125 == "IM" and idx_g130 < len(registros_g130):
             bloco.append(registros_g130[idx_g130])
             idx_g130 += 1
 
         # 🔵 Inserir G140
-        if registros_g140_map is not None:
-            bloco.extend(registros_g140_map.get(cod_item_g125, []))
-        elif idx_g140 < len(registros_g140):
+        if tipo_mov_g125 == "IM" and registros_g140_map is not None:
+            bloco.extend(registros_g140_map.get(idx_item, []))
+        elif tipo_mov_g125 == "IM" and idx_g140 < len(registros_g140):
             bloco.append(registros_g140[idx_g140])
             idx_g140 += 1
 
@@ -783,18 +806,18 @@ def gerar_bloco_g_consolidado(
 
         # 🔵 G130 correspondente
         partes_g125 = linha.split("|")
-        cod_item_g125 = normalizar_cod_item_sped(partes_g125[2] if len(partes_g125) > 2 else "")
+        tipo_mov_g125 = partes_g125[4].strip().upper() if len(partes_g125) > 4 else ""
 
-        if registros_g130_map is not None:
-            bloco.extend(registros_g130_map.get(cod_item_g125, []))
-        elif idx_g130 < len(registros_g130):
+        if tipo_mov_g125 == "IM" and registros_g130_map is not None:
+            bloco.extend(registros_g130_map.get(idx_item, []))
+        elif tipo_mov_g125 == "IM" and idx_g130 < len(registros_g130):
             bloco.append(registros_g130[idx_g130])
             idx_g130 += 1
 
         # 🔵 G140 correspondente
-        if registros_g140_map is not None:
-            bloco.extend(registros_g140_map.get(cod_item_g125, []))
-        elif idx_g140 < len(registros_g140):
+        if tipo_mov_g125 == "IM" and registros_g140_map is not None:
+            bloco.extend(registros_g140_map.get(idx_item, []))
+        elif tipo_mov_g125 == "IM" and idx_g140 < len(registros_g140):
             bloco.append(registros_g140[idx_g140])
             idx_g140 += 1
 

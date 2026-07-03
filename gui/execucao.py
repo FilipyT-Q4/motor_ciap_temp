@@ -244,7 +244,9 @@ class ExecucaoFrame(tb.Frame):
                     registros_g125=registros_g125_novo,
                     registros_g130=registros_g130,
                     registros_g140=registros_g140,
-                    registros_g126_map=registros_g126_map
+                    registros_g126_map=registros_g126_map,
+                    registros_g130_map=registros_g130_map,
+                    registros_g140_map=registros_g140_map
                 )
 
             # ==========================================================
