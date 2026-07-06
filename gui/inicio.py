@@ -78,33 +78,7 @@ class InicioFrame(tb.Frame):
                 anchor="nw"
             )
 
-            espaco_horizontal = 200
-            espaco_label_vertical = 40
-
-            y_atual = 430
-            x_atual = 120
-
-            x_btn_sped, y_btn_sped = x_atual, y_atual
-
-            self.canvas.create_window(x_btn_sped, y_btn_sped, window=self.btn_selecionar_sped)
-            self.canvas.create_window(
-                x_btn_sped,
-                y_btn_sped + espaco_label_vertical,
-                window=self.lbl_sped
-            )
-
-            x_atual += espaco_horizontal
-            x_btn_bdciap, y_btn_bdciap = x_atual, y_atual
-
-            self.canvas.create_window(x_btn_bdciap, y_btn_bdciap, window=self.btn_selecionar_bd_ciap)
-            self.canvas.create_window(
-                x_btn_bdciap,
-                y_btn_bdciap + espaco_label_vertical,
-                window=self.lbl_bd_ciap
-            )
-            
-            x_atual += espaco_horizontal
-            self.canvas.create_window(x_atual, y_atual, window=self.btn_voltar)
+            self.render()
         else:
             self.canvas.itemconfig(self.bg_image_id, image=self.bg_photo)
 
@@ -139,6 +113,38 @@ class InicioFrame(tb.Frame):
 
         messagebox.showinfo("Sucesso", f"Base de dados CIAP carregada com sucesso!")
         
+    def render(self):
+        """
+        Renderiza botões e suas labels
+        """
+        
+        espaco_horizontal = 200
+        espaco_label_vertical = 40
+
+        y_atual = 430
+        x_atual = 120
+
+        x_btn_sped, y_btn_sped = x_atual, y_atual
+
+        self.canvas.create_window(x_btn_sped, y_btn_sped, window=self.btn_selecionar_sped)
+        self.canvas.create_window(
+            x_btn_sped,
+            y_btn_sped + espaco_label_vertical,
+            window=self.lbl_sped
+        )
+
+        x_atual += espaco_horizontal
+        x_btn_bdciap, y_btn_bdciap = x_atual, y_atual
+
+        self.canvas.create_window(x_btn_bdciap, y_btn_bdciap, window=self.btn_selecionar_bd_ciap)
+        self.canvas.create_window(
+            x_btn_bdciap,
+            y_btn_bdciap + espaco_label_vertical,
+            window=self.lbl_bd_ciap
+        )
+        
+        x_atual += espaco_horizontal
+        self.canvas.create_window(x_atual, y_atual, window=self.btn_voltar)
 
     def carregar_dados(self):
         try:
