@@ -159,10 +159,14 @@ class InicioFrame(tb.Frame):
         """
         
         espaco_horizontal = 200
+        espaco_vertical = 100
         espaco_label_vertical = 40
 
-        y_atual = 430
-        x_atual = 120
+        x_inicial = 120
+        x_atual = x_inicial
+
+        y_inicial = 350
+        y_atual = y_inicial
 
         x_btn_sped, y_btn_sped = x_atual, y_atual
         self.render_btn_com_label(x_btn_sped, y_btn_sped, 
@@ -178,7 +182,8 @@ class InicioFrame(tb.Frame):
                                   self.lbl_bd_ciap,
                                   espaco_label_vertical)
 
-        x_atual += espaco_horizontal
+        x_atual = x_inicial
+        y_atual += espaco_vertical
         x_btn_fatorciap, y_btn_fatorciap = x_atual, y_atual
 
         self.render_btn_com_label(x_btn_fatorciap, y_btn_fatorciap, 
