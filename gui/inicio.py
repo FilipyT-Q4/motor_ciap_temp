@@ -131,7 +131,15 @@ class InicioFrame(tb.Frame):
         
     def carregar_bd_ciap(self):
         self.carregar_planilha(titulo="Base dados CIAP", label=self.lbl_bd_ciap)
-        
+
+    def render_btn_com_label(self, x, y, btn, label, espaco_vertical_label):
+        self.canvas.create_window(x, y, window=btn)
+        self.canvas.create_window(
+            x,
+            y + espaco_vertical_label,
+            window=label
+        )
+
     def render(self):
         """
         Renderiza botões e suas labels
@@ -144,23 +152,18 @@ class InicioFrame(tb.Frame):
         x_atual = 120
 
         x_btn_sped, y_btn_sped = x_atual, y_atual
-
-        self.canvas.create_window(x_btn_sped, y_btn_sped, window=self.btn_selecionar_sped)
-        self.canvas.create_window(
-            x_btn_sped,
-            y_btn_sped + espaco_label_vertical,
-            window=self.lbl_sped
-        )
+        self.render_btn_com_label(x_btn_sped, y_btn_sped, 
+                                  self.btn_selecionar_sped, 
+                                  self.lbl_sped,
+                                  espaco_label_vertical)
 
         x_atual += espaco_horizontal
         x_btn_bdciap, y_btn_bdciap = x_atual, y_atual
 
-        self.canvas.create_window(x_btn_bdciap, y_btn_bdciap, window=self.btn_selecionar_bd_ciap)
-        self.canvas.create_window(
-            x_btn_bdciap,
-            y_btn_bdciap + espaco_label_vertical,
-            window=self.lbl_bd_ciap
-        )
+        self.render_btn_com_label(x_btn_bdciap, y_btn_bdciap, 
+                                  self.btn_selecionar_bd_ciap, 
+                                  self.lbl_bd_ciap,
+                                  espaco_label_vertical)
         
         x_atual += espaco_horizontal
         self.canvas.create_window(x_atual, y_atual, window=self.btn_voltar)
