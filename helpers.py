@@ -1,7 +1,7 @@
-
 import math
 import re
 from collections import Counter
+from pathlib import Path
 
 
 def eh_valor_vazio(valor):
@@ -130,3 +130,11 @@ def anexar_origem_registros(registros, origem_list):
         registros_formatados.append([reg, indice, detalhe])
 
     return registros_formatados
+
+def get_arquivos_dir(dir, ext):
+    dir = Path(dir)
+
+    if not ext.startswith("."):
+        ext = f".{ext}"
+
+    return list(dir.glob(f"*{ext}"))

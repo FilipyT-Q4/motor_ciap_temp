@@ -8,6 +8,7 @@ import os
 
 from parser.carrega_excel import carregar_planilhas_auxiliares, selecionar_e_carregar_arquivo_excel
 from parser.sped_parser import selecionar_pasta_speds, selecionar_arquivo_base_sped, selecionar_arquivo_base_sped_individual
+from helpers import get_arquivos_dir
 
 ASSETS = Path(__file__).parent.parent / "assets"
 
@@ -139,11 +140,12 @@ class InicioFrame(tb.Frame):
             messagebox.showerror("Erro", str(e))
 
         pasta_arquivos_sped = os.path.dirname(arquivo_base)
+        arquivos_sped = get_arquivos_dir(pasta_arquivos_sped, "txt")
         nome_arquivo = os.path.basename(arquivo_base)
         self.lbl_sped.config(text=nome_arquivo)
 
         messagebox.showinfo("Sucesso", f"SPED de {mes:02d}/{ano} carregado com sucesso!")
-        self.info_arquivos["sped"] = (pasta_arquivos_sped, arquivo_base, mes, ano)
+        self.info_arquivos["sped"] = (arquivos_sped, arquivo_base, mes, ano)
 
     def carregar_planilha(self, titulo, label):
         try:
