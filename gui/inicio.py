@@ -6,7 +6,7 @@ from pathlib import Path
 from tkinter import messagebox
 import os
 
-from parser.carrega_excel import carregar_planilhas_auxiliares
+from parser.carrega_excel import carregar_planilhas_auxiliares, selecionar_e_carregar_arquivo_excel
 from parser.sped_parser import selecionar_pasta_speds, selecionar_arquivo_base_sped, selecionar_arquivo_base_sped_individual
 
 ASSETS = Path(__file__).parent.parent / "assets"
@@ -40,6 +40,18 @@ class InicioFrame(tb.Frame):
             bootstyle="primary"
         )
 
+        self.btn_selecionar_bd_ciap = tb.Button(
+            self,
+            text="Selecionar Base CIAP",
+            bootstyle="primary",
+            command=self.carregar_bd_ciap
+        )
+        self.lbl_bd_ciap = tb.Label(
+            self,
+            text="",
+            bootstyle="primary"
+        )
+
         self.btn_voltar = tb.Button(
             self,
             text="Voltar",
@@ -66,16 +78,33 @@ class InicioFrame(tb.Frame):
                 anchor="nw"
             )
 
-            x_btn_sped, y_btn_sped = 120, 430
+            espaco_horizontal = 200
+            espaco_label_vertical = 40
+
+            y_atual = 430
+            x_atual = 120
+
+            x_btn_sped, y_btn_sped = x_atual, y_atual
 
             self.canvas.create_window(x_btn_sped, y_btn_sped, window=self.btn_selecionar_sped)
             self.canvas.create_window(
                 x_btn_sped,
-                y_btn_sped + 40,
+                y_btn_sped + espaco_label_vertical,
                 window=self.lbl_sped
             )
 
-            self.canvas.create_window(300, 430, window=self.btn_voltar)
+            x_atual += espaco_horizontal
+            x_btn_bdciap, y_btn_bdciap = x_atual, y_atual
+
+            self.canvas.create_window(x_btn_bdciap, y_btn_bdciap, window=self.btn_selecionar_bd_ciap)
+            self.canvas.create_window(
+                x_btn_bdciap,
+                y_btn_bdciap + espaco_label_vertical,
+                window=self.lbl_bd_ciap
+            )
+            
+            x_atual += espaco_horizontal
+            self.canvas.create_window(x_atual, y_atual, window=self.btn_voltar)
         else:
             self.canvas.itemconfig(self.bg_image_id, image=self.bg_photo)
 
@@ -85,15 +114,31 @@ class InicioFrame(tb.Frame):
             arquivo_base, mes, ano = selecionar_arquivo_base_sped_individual()
             if not arquivo_base:
                 self.lbl_sped.config(text="")
-                messagebox.showerror("Erro", "Erro ao identificar arquivo base.")
+                messagebox.showerror("Erro", "Erro ao carregar arquivo base.")
                 return
         except Exception as e:
             messagebox.showerror("Erro", str(e))
 
         nome_arquivo = os.path.basename(arquivo_base)
-
         self.lbl_sped.config(text=nome_arquivo)
+
         messagebox.showinfo("Sucesso", f"SPED de {mes:02d}/{ano} carregado com sucesso!")
+
+    def carregar_bd_ciap(self):
+        try:
+            df_ciap, caminho = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados CIAP")
+            if df_ciap.empty or not caminho:
+                self.lbl_bd_ciap.config(text="")
+                messagebox.showerror("Erro", "Erro ao carregar planilha Base dados CIAP.")
+                return
+        except Exception as e:
+            messagebox.showerror("Erro", str(e))
+
+        nome_arquivo = os.path.basename(caminho)
+        self.lbl_bd_ciap.config(text=nome_arquivo)
+
+        messagebox.showinfo("Sucesso", f"Base de dados CIAP carregada com sucesso!")
+        
 
     def carregar_dados(self):
         try:
