@@ -252,33 +252,12 @@ class InicioFrame(tb.Frame):
     def carregar_dados(self):
         try:
             print("Carregando dados...")
-            print(self.info_arquivos)
-            # Passa dados para Execução
-            # exec_frame = self.controller.frames["ExecucaoFrame"]
-            # exec_frame.set_dados(planilhas, arquivos_sped, arquivo_base, mes, ano)
-
-            # messagebox.showinfo("Sucesso", "Arquivos carregados com sucesso!")
-
-            # self.controller.show_frame("ExecucaoFrame")
-        except Exception as e:
-            messagebox.showerror("Erro", str(e))
-
-    def carregar_dados_old(self):
-        try:
-            pasta_speds, arquivos_sped = selecionar_pasta_speds()
-            if not arquivos_sped:
-                messagebox.showwarning("Atenção", "Nenhum arquivo SPED encontrado.")
-                return
-
-            arquivo_base, mes, ano = selecionar_arquivo_base_sped(pasta_speds)
-            if not arquivo_base:
-                messagebox.showerror("Erro", "Erro ao identificar arquivo base.")
-                return
-
-            planilhas = carregar_planilhas_auxiliares()
-            if not planilhas:
-                messagebox.showerror("Erro", "Erro ao carregar planilhas.")
-                return
+            arquivos_sped, arquivo_base, mes, ano = self.info_arquivos["sped"]
+            planilhas = {
+                "ciap": self.info_arquivos["bdciap"],
+                "fator": self.info_arquivos["fatorciap"],
+                "reg_0190": self.info_arquivos["bdreg"],
+            }
 
             # Passa dados para Execução
             exec_frame = self.controller.frames["ExecucaoFrame"]
@@ -287,6 +266,5 @@ class InicioFrame(tb.Frame):
             messagebox.showinfo("Sucesso", "Arquivos carregados com sucesso!")
 
             self.controller.show_frame("ExecucaoFrame")
-
         except Exception as e:
             messagebox.showerror("Erro", str(e))
