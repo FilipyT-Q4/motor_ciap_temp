@@ -136,10 +136,12 @@ class InicioFrame(tb.Frame):
         except Exception as e:
             messagebox.showerror("Erro", str(e))
 
+        pasta_arquivos_sped = os.path.dirname(arquivo_base)
         nome_arquivo = os.path.basename(arquivo_base)
         self.lbl_sped.config(text=nome_arquivo)
 
         messagebox.showinfo("Sucesso", f"SPED de {mes:02d}/{ano} carregado com sucesso!")
+        return (pasta_arquivos_sped, arquivo_base, mes, ano)
 
     def carregar_planilha(self, titulo, label):
         try:
@@ -155,15 +157,17 @@ class InicioFrame(tb.Frame):
         label.config(text=nome_arquivo)
 
         messagebox.showinfo("Sucesso", f"Arquivo '{titulo}' carregado com sucesso!")
+
+        return df_planilha
         
     def carregar_bd_ciap(self):
-        self.carregar_planilha(titulo="Base dados CIAP", label=self.lbl_bd_ciap)
+        return self.carregar_planilha(titulo="Base dados CIAP", label=self.lbl_bd_ciap)
 
     def carregar_fator_ciap(self):
-        self.carregar_planilha(titulo="Fator CIAP", label=self.lbl_fator_ciap)
+        return self.carregar_planilha(titulo="Fator CIAP", label=self.lbl_fator_ciap)
         
     def carregar_bd_reg(self):
-        self.carregar_planilha(titulo="Base dados Reg 0190", label=self.lbl_bd_reg)
+        return self.carregar_planilha(titulo="Base dados Reg 0190", label=self.lbl_bd_reg)
 
     def render_btn_com_label(self, x, y, btn, label, espaco_vertical_label):
         self.canvas.create_window(x, y, window=btn)
