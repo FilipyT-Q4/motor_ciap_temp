@@ -73,9 +73,19 @@ class InicioFrame(tb.Frame):
         )
         # ----------------
 
-        # TODO:
         # Botão Base dados Reg 0190
         # ----------------
+        self.btn_selecionar_bd_reg = tb.Button(
+            self,
+            text="Selecionar Base dados Reg 0190",
+            bootstyle="primary",
+            command=self.carregar_bd_reg
+        )
+        self.lbl_bd_reg = tb.Label(
+            self,
+            text="",
+            bootstyle="primary"
+        )
         # ----------------
 
         self.btn_voltar = tb.Button(
@@ -145,6 +155,9 @@ class InicioFrame(tb.Frame):
     def carregar_fator_ciap(self):
         self.carregar_planilha(titulo="Fator CIAP", label=self.lbl_fator_ciap)
         
+    def carregar_bd_reg(self):
+        self.carregar_planilha(titulo="Base dados Reg 0190", label=self.lbl_bd_reg)
+
     def render_btn_com_label(self, x, y, btn, label, espaco_vertical_label):
         self.canvas.create_window(x, y, window=btn)
         self.canvas.create_window(
@@ -168,12 +181,17 @@ class InicioFrame(tb.Frame):
         y_inicial = 350
         y_atual = y_inicial
 
+        # Botão SPED
+        # ------------------------
         x_btn_sped, y_btn_sped = x_atual, y_atual
         self.render_btn_com_label(x_btn_sped, y_btn_sped, 
                                   self.btn_selecionar_sped, 
                                   self.lbl_sped,
                                   espaco_label_vertical)
+        # ------------------------
 
+        # Botão Base Dados CIAP
+        # ------------------------
         x_atual += espaco_horizontal
         x_btn_bdciap, y_btn_bdciap = x_atual, y_atual
 
@@ -181,7 +199,10 @@ class InicioFrame(tb.Frame):
                                   self.btn_selecionar_bd_ciap, 
                                   self.lbl_bd_ciap,
                                   espaco_label_vertical)
+        # ------------------------
 
+        # Botão Fator CIAP
+        # ------------------------
         x_atual = x_inicial
         y_atual += espaco_vertical
         x_btn_fatorciap, y_btn_fatorciap = x_atual, y_atual
@@ -190,9 +211,24 @@ class InicioFrame(tb.Frame):
                                   self.btn_selecionar_fator_ciap, 
                                   self.lbl_fator_ciap,
                                   espaco_label_vertical)
-        
+        # ------------------------
+
+        # Botão Base dados Reg 0190
+        # ------------------------
+        x_atual += espaco_horizontal
+        x_btn_bdreg, y_btn_bdreg = x_atual, y_atual
+
+        self.render_btn_com_label(x_btn_bdreg, y_btn_bdreg, 
+                                  self.btn_selecionar_bd_reg, 
+                                  self.lbl_bd_reg,
+                                  espaco_label_vertical)
+        # ------------------------
+
+        # Botão Voltar
+        # ------------------------
         x_atual += espaco_horizontal
         self.canvas.create_window(x_atual, y_atual, window=self.btn_voltar)
+        # ------------------------
 
     def carregar_dados(self):
         try:
