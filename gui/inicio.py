@@ -28,6 +28,8 @@ class InicioFrame(tb.Frame):
 
         self.bind("<Configure>", self._resize_background)
 
+        # Botão SPED
+        # ----------------
         self.btn_selecionar_sped = tb.Button(
             self,
             text="Selecionar SPED",
@@ -39,7 +41,10 @@ class InicioFrame(tb.Frame):
             text="",
             bootstyle="primary"
         )
+        # ----------------
 
+        # Botão base dados CIAP
+        # ----------------
         self.btn_selecionar_bd_ciap = tb.Button(
             self,
             text="Selecionar Base CIAP",
@@ -51,6 +56,17 @@ class InicioFrame(tb.Frame):
             text="",
             bootstyle="primary"
         )
+        # ----------------
+
+        # TODO:
+        # Botão fator CIAP
+        # ----------------
+        # ----------------
+
+        # TODO:
+        # Botão Base dados Reg 0190
+        # ----------------
+        # ----------------
 
         self.btn_voltar = tb.Button(
             self,
@@ -98,20 +114,23 @@ class InicioFrame(tb.Frame):
 
         messagebox.showinfo("Sucesso", f"SPED de {mes:02d}/{ano} carregado com sucesso!")
 
-    def carregar_bd_ciap(self):
+    def carregar_planilha(self, titulo, label):
         try:
-            df_ciap, caminho = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados CIAP")
-            if df_ciap.empty or not caminho:
-                self.lbl_bd_ciap.config(text="")
-                messagebox.showerror("Erro", "Erro ao carregar planilha Base dados CIAP.")
+            df_planilha, caminho = selecionar_e_carregar_arquivo_excel(f"Selecione o arquivo: '{titulo}'")
+            if df_planilha.empty or not caminho:
+                label.config(text="")
+                messagebox.showerror("Erro", f"Erro ao carregar planilha '{titulo}'.")
                 return
         except Exception as e:
             messagebox.showerror("Erro", str(e))
 
         nome_arquivo = os.path.basename(caminho)
-        self.lbl_bd_ciap.config(text=nome_arquivo)
+        label.config(text=nome_arquivo)
 
-        messagebox.showinfo("Sucesso", f"Base de dados CIAP carregada com sucesso!")
+        messagebox.showinfo("Sucesso", f"Arquivo '{titulo}' carregado com sucesso!")
+        
+    def carregar_bd_ciap(self):
+        self.carregar_planilha(titulo="Base dados CIAP", label=self.lbl_bd_ciap)
         
     def render(self):
         """
