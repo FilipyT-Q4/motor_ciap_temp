@@ -10,6 +10,10 @@ def normalizar_headers(df):
     return df
 
 def selecionar_e_carregar_arquivo_excel(titulo):
+    """
+    Retorna (DataFrame, caminho)
+    """
+    
     root = tk.Tk()
     root.withdraw()  # Oculta a janela principal
 
@@ -45,7 +49,7 @@ def selecionar_e_carregar_arquivo_excel(titulo):
         df = pd.read_excel(caminho, header=header_index)
         df = normalizar_headers(df)  # Se estiver usando esta função
         print(f"{titulo} carregado com sucesso com header na linha {linha_header_usuario}.")
-        return df
+        return df, caminho
 
     except Exception as e:
         print(f"Erro ao carregar {titulo}: {e}")
