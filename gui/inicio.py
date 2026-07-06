@@ -4,6 +4,7 @@ import tkinter as tk
 from PIL import Image, ImageTk, ImageOps
 from pathlib import Path
 from tkinter import messagebox
+import os
 
 from parser.carrega_excel import carregar_planilhas_auxiliares
 from parser.sped_parser import selecionar_pasta_speds, selecionar_arquivo_base_sped, selecionar_arquivo_base_sped_individual
@@ -33,6 +34,11 @@ class InicioFrame(tb.Frame):
             bootstyle="primary",
             command=self.carregar_sped
         )
+        self.lbl_sped = tb.Label(
+            self,
+            text="",
+            bootstyle="primary"
+        )
 
         self.btn_voltar = tb.Button(
             self,
@@ -59,7 +65,16 @@ class InicioFrame(tb.Frame):
                 image=self.bg_photo,
                 anchor="nw"
             )
-            self.canvas.create_window(120, 430, window=self.btn_selecionar_sped)
+
+            x_btn_sped, y_btn_sped = 120, 430
+
+            self.canvas.create_window(x_btn_sped, y_btn_sped, window=self.btn_selecionar_sped)
+            self.canvas.create_window(
+                x_btn_sped,
+                y_btn_sped + 40,
+                window=self.lbl_sped
+            )
+
             self.canvas.create_window(300, 430, window=self.btn_voltar)
         else:
             self.canvas.itemconfig(self.bg_image_id, image=self.bg_photo)
@@ -69,13 +84,16 @@ class InicioFrame(tb.Frame):
         try:
             arquivo_base, mes, ano = selecionar_arquivo_base_sped_individual()
             if not arquivo_base:
+                self.lbl_sped.config(text="")
                 messagebox.showerror("Erro", "Erro ao identificar arquivo base.")
                 return
         except Exception as e:
             messagebox.showerror("Erro", str(e))
 
-        print(arquivo_base, mes, ano)
-        messagebox.showinfo("Sucesso", f"Arquivo SPED de {mes:02d}/{ano} carregado com sucesso!")
+        nome_arquivo = os.path.basename(arquivo_base)
+
+        self.lbl_sped.config(text=nome_arquivo)
+        messagebox.showinfo("Sucesso", f"SPED de {mes:02d}/{ano} carregado com sucesso!")
 
     def carregar_dados(self):
         try:
