@@ -28,6 +28,8 @@ class InicioFrame(tb.Frame):
 
         self.bind("<Configure>", self._resize_background)
 
+        self.info_arquivos = {}
+
         # Botão SPED
         # ----------------
         self.btn_selecionar_sped = tb.Button(
@@ -141,7 +143,7 @@ class InicioFrame(tb.Frame):
         self.lbl_sped.config(text=nome_arquivo)
 
         messagebox.showinfo("Sucesso", f"SPED de {mes:02d}/{ano} carregado com sucesso!")
-        return (pasta_arquivos_sped, arquivo_base, mes, ano)
+        self.info_arquivos["sped"] = (pasta_arquivos_sped, arquivo_base, mes, ano)
 
     def carregar_planilha(self, titulo, label):
         try:
@@ -161,13 +163,13 @@ class InicioFrame(tb.Frame):
         return df_planilha
         
     def carregar_bd_ciap(self):
-        return self.carregar_planilha(titulo="Base dados CIAP", label=self.lbl_bd_ciap)
+        self.info_arquivos["bdciap"] = self.carregar_planilha(titulo="Base dados CIAP", label=self.lbl_bd_ciap)
 
     def carregar_fator_ciap(self):
-        return self.carregar_planilha(titulo="Fator CIAP", label=self.lbl_fator_ciap)
+        self.info_arquivos["fatorciap"] = self.carregar_planilha(titulo="Fator CIAP", label=self.lbl_fator_ciap)
         
     def carregar_bd_reg(self):
-        return self.carregar_planilha(titulo="Base dados Reg 0190", label=self.lbl_bd_reg)
+        self.info_arquivos["bdreg"] = self.carregar_planilha(titulo="Base dados Reg 0190", label=self.lbl_bd_reg)
 
     def render_btn_com_label(self, x, y, btn, label, espaco_vertical_label):
         self.canvas.create_window(x, y, window=btn)
@@ -248,6 +250,20 @@ class InicioFrame(tb.Frame):
         # ------------------------
 
     def carregar_dados(self):
+        try:
+            print("Carregando dados...")
+            print(self.info_arquivos)
+            # Passa dados para Execução
+            # exec_frame = self.controller.frames["ExecucaoFrame"]
+            # exec_frame.set_dados(planilhas, arquivos_sped, arquivo_base, mes, ano)
+
+            # messagebox.showinfo("Sucesso", "Arquivos carregados com sucesso!")
+
+            # self.controller.show_frame("ExecucaoFrame")
+        except Exception as e:
+            messagebox.showerror("Erro", str(e))
+
+    def carregar_dados_old(self):
         try:
             pasta_speds, arquivos_sped = selecionar_pasta_speds()
             if not arquivos_sped:
