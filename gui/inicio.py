@@ -88,6 +88,13 @@ class InicioFrame(tb.Frame):
         )
         # ----------------
 
+        self.btn_confirmar = tb.Button(
+            self,
+            text="Confirmar",
+            bootstyle="success",
+            command=self.carregar_dados
+        )
+
         self.btn_voltar = tb.Button(
             self,
             text="Voltar",
@@ -224,9 +231,15 @@ class InicioFrame(tb.Frame):
                                   espaco_label_vertical)
         # ------------------------
 
-        # Botão Voltar
+        # Botão Confirmar
         # ------------------------
         x_atual += espaco_horizontal
+        self.canvas.create_window(x_atual, y_atual, window=self.btn_confirmar)
+        # ------------------------
+
+        # Botão Voltar
+        # ------------------------
+        x_atual += espaco_horizontal / 2
         self.canvas.create_window(x_atual, y_atual, window=self.btn_voltar)
         # ------------------------
 
