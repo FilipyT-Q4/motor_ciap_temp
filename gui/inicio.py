@@ -6,7 +6,7 @@ from pathlib import Path
 from tkinter import messagebox
 
 from parser.carrega_excel import carregar_planilhas_auxiliares
-from parser.sped_parser import selecionar_pasta_speds, selecionar_arquivo_base_sped
+from parser.sped_parser import selecionar_pasta_speds, selecionar_arquivo_base_sped, selecionar_arquivo_base_sped_individual
 
 ASSETS = Path(__file__).parent.parent / "assets"
 
@@ -27,11 +27,11 @@ class InicioFrame(tb.Frame):
 
         self.bind("<Configure>", self._resize_background)
 
-        self.btn_selecionar = tb.Button(
+        self.btn_selecionar_sped = tb.Button(
             self,
-            text="Selecionar Arquivos",
+            text="Selecionar SPED",
             bootstyle="primary",
-            command=self.carregar_dados
+            command=self.carregar_sped
         )
 
         self.btn_voltar = tb.Button(
@@ -59,11 +59,23 @@ class InicioFrame(tb.Frame):
                 image=self.bg_photo,
                 anchor="nw"
             )
-            self.canvas.create_window(120, 430, window=self.btn_selecionar)
+            self.canvas.create_window(120, 430, window=self.btn_selecionar_sped)
             self.canvas.create_window(300, 430, window=self.btn_voltar)
         else:
             self.canvas.itemconfig(self.bg_image_id, image=self.bg_photo)
 
+
+    def carregar_sped(self):
+        try:
+            arquivo_base, mes, ano = selecionar_arquivo_base_sped_individual()
+            if not arquivo_base:
+                messagebox.showerror("Erro", "Erro ao identificar arquivo base.")
+                return
+        except Exception as e:
+            messagebox.showerror("Erro", str(e))
+
+        print(arquivo_base, mes, ano)
+        messagebox.showinfo("Sucesso", f"Arquivo SPED de {mes:02d}/{ano} carregado com sucesso!")
 
     def carregar_dados(self):
         try:
