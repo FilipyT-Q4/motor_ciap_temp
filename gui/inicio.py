@@ -58,9 +58,19 @@ class InicioFrame(tb.Frame):
         )
         # ----------------
 
-        # TODO:
         # Botão fator CIAP
         # ----------------
+        self.btn_selecionar_fator_ciap = tb.Button(
+            self,
+            text="Selecionar Fator CIAP",
+            bootstyle="primary",
+            command=self.carregar_fator_ciap
+        )
+        self.lbl_fator_ciap = tb.Label(
+            self,
+            text="",
+            bootstyle="primary"
+        )
         # ----------------
 
         # TODO:
@@ -132,6 +142,9 @@ class InicioFrame(tb.Frame):
     def carregar_bd_ciap(self):
         self.carregar_planilha(titulo="Base dados CIAP", label=self.lbl_bd_ciap)
 
+    def carregar_fator_ciap(self):
+        self.carregar_planilha(titulo="Fator CIAP", label=self.lbl_fator_ciap)
+        
     def render_btn_com_label(self, x, y, btn, label, espaco_vertical_label):
         self.canvas.create_window(x, y, window=btn)
         self.canvas.create_window(
@@ -142,7 +155,7 @@ class InicioFrame(tb.Frame):
 
     def render(self):
         """
-        Renderiza botões e suas labels
+        Renderiza os widgets dentro do canvas
         """
         
         espaco_horizontal = 200
@@ -163,6 +176,14 @@ class InicioFrame(tb.Frame):
         self.render_btn_com_label(x_btn_bdciap, y_btn_bdciap, 
                                   self.btn_selecionar_bd_ciap, 
                                   self.lbl_bd_ciap,
+                                  espaco_label_vertical)
+
+        x_atual += espaco_horizontal
+        x_btn_fatorciap, y_btn_fatorciap = x_atual, y_atual
+
+        self.render_btn_com_label(x_btn_fatorciap, y_btn_fatorciap, 
+                                  self.btn_selecionar_fator_ciap, 
+                                  self.lbl_fator_ciap,
                                   espaco_label_vertical)
         
         x_atual += espaco_horizontal
