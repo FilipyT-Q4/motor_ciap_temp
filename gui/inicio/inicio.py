@@ -439,14 +439,14 @@ class InicioFrame(QuantumNav):
 
         self.info_cabecalhos[chave] = card.selected_header_row()
 
-        try:
-            card.header_combo.currentIndexChanged.disconnect()
-        except Exception:
-            pass
+        if card.header_combo_callback is not None:
+            card.header_combo.currentIndexChanged.disconnect(card.header_combo_callback)
 
-        card.header_combo.currentIndexChanged.connect(
+        card.header_combo_callback = (
             lambda _index, c=card, k=chave: self._atualizar_cabecalho(k, c)
         )
+
+        card.header_combo.currentIndexChanged.connect(card.header_combo_callback)
 
         self._show_info("Sucesso", f"Arquivo '{titulo}' carregado com sucesso!")
         self.update()

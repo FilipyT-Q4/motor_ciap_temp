@@ -76,6 +76,8 @@ class FileSelectionCard(QWidget):
         self.selected_path = ""
         self.icon_pixmap = QPixmap()
 
+        self.header_combo_callback = None 
+
         self.icon_container = QLabel(self)
         self.icon_container.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
