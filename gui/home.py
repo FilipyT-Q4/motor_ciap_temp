@@ -1,12 +1,8 @@
-from pathlib import Path
-
 from PySide6.QtCore import Qt, QRectF, QPointF, QSizeF
 from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtWidgets import QWidget, QPushButton
 
-
-ASSETS = Path(__file__).parent.parent / "assets"
-
+from globals import ASSETS
 
 class HomeFrame(QWidget):
     """
