@@ -474,6 +474,30 @@ class InicioFrame(QuantumNav):
             chave="bdreg",
         )
 
+    def _df_comecando_na_linha_escolhida(self, chave):
+        df = self.info_arquivos.get(chave)
+
+        if df is None:
+            return None
+
+        linha_escolhida = self.info_cabecalhos.get(chave)
+
+        if linha_escolhida is None:
+            return df
+
+        try:
+            linha_inicio = int(linha_escolhida) - 1
+        except Exception:
+            return df
+
+        if linha_inicio < 0:
+            linha_inicio = 0
+
+        if linha_inicio >= len(df):
+            return df
+
+        return df.iloc[linha_inicio:].reset_index(drop=True)
+
     def carregar_dados(self):
         try:
             self._validar_arquivos_carregados()
@@ -481,9 +505,9 @@ class InicioFrame(QuantumNav):
             arquivos_sped, arquivo_base, mes, ano = self.info_arquivos["sped"]
 
             planilhas = {
-                "ciap": self.info_arquivos["bdciap"],
-                "fator": self.info_arquivos["fatorciap"],
-                "reg_0190": self.info_arquivos["bdreg"],
+                "ciap": self._df_comecando_na_linha_escolhida("bdciap"),
+                "fator": self._df_comecando_na_linha_escolhida("fatorciap"),
+                "reg_0190": self._df_comecando_na_linha_escolhida("bdreg"),
             }
 
             exec_frame = self.controller.frames["ExecucaoFrame"]
