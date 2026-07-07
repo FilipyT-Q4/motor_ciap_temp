@@ -13,14 +13,7 @@ except Exception:
 
 class QuantumNav(QWidget):
     """
-    Base reusable screen.
-
-    Draws the shared:
-        - background image
-        - logo
-        - top horizontal line
-
-    Child screens only need to implement:
+    Child screens need to implement:
         - draw_page_content()
         - position_page_widgets()
     """

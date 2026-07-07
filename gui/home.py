@@ -2,7 +2,7 @@ from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QPushButton
 
-from gui.nav import QuantumNav
+from gui.components.nav import QuantumNav
 
 
 try:
