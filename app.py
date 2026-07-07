@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (
     QStackedWidget,
 )
 
+from globals import BASE_WINDOW_SIZE
+
 
 class MotorCIAP(QMainWindow):
 
@@ -15,7 +17,7 @@ class MotorCIAP(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("Motor CIAP")
-        self.resize(800, 600)
+        self.resize(*BASE_WINDOW_SIZE)
 
         container = QWidget()
         layout = QVBoxLayout(container)

@@ -4,11 +4,11 @@ from PySide6.QtCore import Qt, QRectF, QPointF, QSizeF
 from PySide6.QtGui import QPainter, QPixmap, QColor, QFont, QPen
 from PySide6.QtWidgets import QWidget, QPushButton
 
-from globals import ASSETS
+from globals import ASSETS, BASE_WINDOW_SIZE
 
 
 class HomeFrame(QWidget):
-    DESIGN_SIZE = QSizeF(800, 600)
+    DESIGN_SIZE = QSizeF(*BASE_WINDOW_SIZE)
 
     BACKGROUND_SCALE_MODE = "cover"
     LOGO_SCALE_MODE = "contain"
