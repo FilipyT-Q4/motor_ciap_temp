@@ -116,8 +116,8 @@ class InicioFrame(QuantumNav):
         )
 
         self.cards = [
-            self.card_pasta_sped,
             self.card_arquivo_sped,
+            self.card_pasta_sped,
             self.card_bd_ciap,
             self.card_fator_ciap,
             self.card_bd_reg,

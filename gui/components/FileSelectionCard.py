@@ -206,23 +206,51 @@ class FileSelectionCard(QWidget):
         for idx, (_, row) in enumerate(rows.iterrows(), start=1):
             values = []
 
-            for col_idx, value in enumerate(row.tolist()[:6], start=1):
-                text = "" if value is None else str(value)
-                text = text.replace("\n", " ").strip()
+            for value in row.tolist()[:5]:
+                text = self._format_excel_preview_value(value)
 
-                if len(text) > 18:
-                    text = text[:18] + "..."
+                if len(text) > 16:
+                    text = text[:15] + "…"
 
-                if not text:
-                    text = "vazio"
+                values.append(text)
 
-                values.append(f"C{col_idx}: {text}")
+            preview = "  |  ".join(values)
 
-            preview = "   •   ".join(values)
-            self.header_combo.addItem(f"Linha {idx}    |    {preview}", idx)
+            self.header_combo.addItem(
+                f"Linha {idx}    {preview}",
+                idx,
+            )
 
         self.header_combo.setVisible(True)
         self.position_children()
+
+    def _format_excel_preview_value(self, value):
+        if value is None:
+            return "—"
+
+        try:
+            if value != value:
+                return "—"
+        except Exception:
+            pass
+
+        text = str(value).replace("\n", " ").strip()
+
+        if not text:
+            return "—"
+
+        lowered = text.lower()
+
+        if lowered in ("nan", "none", "null", "nat"):
+            return "—"
+
+        if text.endswith(".0"):
+            numeric_part = text[:-2]
+
+            if numeric_part.replace("-", "", 1).isdigit():
+                return numeric_part
+
+        return text
 
     def selected_header_row(self):
         if not self.header_combo.isVisible():
