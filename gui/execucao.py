@@ -3,7 +3,7 @@ from ttkbootstrap.constants import *
 import tkinter as tk
 from PIL import Image, ImageTk, ImageOps
 from pathlib import Path
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 from gerador.bloco_g import *
 from gerador.outros_blocos import *
 from saida.valida_excel import *
@@ -68,6 +68,25 @@ class ExecucaoFrame(tb.Frame):
         self.win_txt = self.canvas.create_window(0, 0, window=self.btn_txt)
         self.win_reprocessar = self.canvas.create_window(0, 0, window=self.btn_reprocessar)
         self.win_voltar = self.canvas.create_window(0, 0, window=self.btn_voltar)
+
+        #barra de progresso
+    def popup_progresso(self):
+        self.popup = tb.Toplevel(self)
+        self.popup.title("Processando Arquivo...")
+        self.popup.geometry("800x200")
+        self.popup.resizable(False, False)
+
+        self.status = tb.Label(self.popup, text="Iniciando")
+        self.status.pack(pady=(15, 5))
+
+        self.percentual = tb.Label(self.popup, text="0%")
+        self.percentual.pack(pady=10)
+
+        self.progress = ttk.Progressbar(self.popup, orient="horizontal", length=400, mode="determinate", maximum=100)
+        self.progress.pack(pady=10, padx=30)
+
+        self.popup.update()
+        
     def _resize_background(self, event):
         largura = event.width
         altura = event.height
@@ -125,6 +144,16 @@ class ExecucaoFrame(tb.Frame):
         self.arquivo_base = arquivo_base
         self.mes = mes
         self.ano = ano
+    
+    def barra_de_progresso(self, valor_progresso, text=""):
+        self.progress["value"]= valor_progresso
+        self.percentual.config(text=f"{valor_progresso}%")
+        self.status.config(text=text)
+        
+        self.update()
+
+    def fechar_progresso(self):
+        self.popup.destroy()
 
     def executar_excel(self):
         if not self.planilhas:
@@ -132,6 +161,9 @@ class ExecucaoFrame(tb.Frame):
             return
 
         try:
+            self.popup_progresso()
+            self.barra_de_progresso(5, "Carregando planilhas...")
+        
             df_ciap = self.planilhas["ciap"].copy()
             df_fator = self.planilhas["fator"].copy()
             df_0190 = self.planilhas["reg_0190"].copy()
@@ -150,6 +182,7 @@ class ExecucaoFrame(tb.Frame):
                 df_ciap["item novo"].astype(str).str.strip().str.lower() != "sim"
             ]
 
+            self.barra_de_progresso(10, "Separando Itens...")
             # ==========================================================
             # 🔵 NÃO NOVOS
             # ==========================================================
@@ -181,7 +214,7 @@ class ExecucaoFrame(tb.Frame):
                 registros_g140=[],
                 registros_g126_map={}
             )
-
+            self.barra_de_progresso(30, "Processando Novos Itens...")
             # ==========================================================
             # 🔵 NOVOS
             # ==========================================================
@@ -248,7 +281,7 @@ class ExecucaoFrame(tb.Frame):
                     registros_g130_map=registros_g130_map,
                     registros_g140_map=registros_g140_map
                 )
-
+            self.barra_de_progresso(40, "Gerando Bloco G...")
             # ==========================================================
             # 🔵 CONSOLIDADO
             # ==========================================================
@@ -280,7 +313,7 @@ class ExecucaoFrame(tb.Frame):
 
             df_validacao = pd.DataFrame(validacao)
 
-            
+            self.barra_de_progresso(60, "Terminando validação...")
             # ==========================================================
             # 🔵 ACUMULADORES PARA OUTROS BLOCOS
             # ==========================================================
@@ -294,6 +327,7 @@ class ExecucaoFrame(tb.Frame):
             registros_g140_total = registros_g140
             registros_g126_total = registros_g126_lista
 
+            self.barra_de_progresso(80, "Terminando Demais Blocos...")
             # ==========================================================
             # 🔵 DEMAIS BLOCOS
             # ==========================================================
@@ -351,6 +385,7 @@ class ExecucaoFrame(tb.Frame):
                 ano=self.ano
             )
 
+            self.barra_de_progresso(90, "Exportando Excel...")
             # ==========================================================
             # 🔵 EXPORTAÇÃO
             # ==========================================================
@@ -371,6 +406,9 @@ class ExecucaoFrame(tb.Frame):
 
             gerar_excel_validacao("saida_validacao.xlsx", registros_dict)
             gerar_excel_erros(log_erros, nome_arquivo="saida_erros.xlsx")
+            self.barra_de_progresso(100, "Finalizado...")
+
+            self.fechar_progresso()
 
             messagebox.showinfo("Sucesso", "Excel de validação gerado com sucesso!")
 

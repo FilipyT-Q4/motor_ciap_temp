@@ -2,12 +2,17 @@ import tkinter as tk
 from tkinter import filedialog, simpledialog, messagebox
 import pandas as pd
 import re
+import openpyxl as pxl
 
 def normalizar_headers(df):
     df.columns = (
         df.columns.str.strip().str.lower()  # força tudo em minúsculas para consistência
     )
     return df
+
+def identificador_cabecalho_cor(caminho):
+   pass
+
 
 def selecionar_e_carregar_arquivo_excel(titulo):
     """
