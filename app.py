@@ -32,12 +32,12 @@ class MotorCIAP(QMainWindow):
         self.frames = {}
 
         from gui.home import HomeFrame
-        # from gui.inicio import InicioFrame
+        from gui.inicio import InicioFrame
         # from gui.execucao import ExecucaoFrame
 
         page_classes = (
             HomeFrame,
-            # InicioFrame,
+            InicioFrame,
             # ExecucaoFrame,
         )
 
