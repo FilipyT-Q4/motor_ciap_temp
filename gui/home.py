@@ -30,11 +30,11 @@ class HomeFrame(QWidget):
     LOGO_SCALE_MODE = "contain"
 
     # O layout foi desenhado para uma base 800x600.
-    LOGO_RECT = QRectF(580, 18, 150, 38)
+    LOGO_RECT = QRectF(580, 18, 207, 50)
     BUTTON_RECT = QRectF(20, 375, 118, 34)
 
     # Evita que o design inteiro fique gigante no fullscreen.
-    MAX_UI_SCALE = 1.18
+    MAX_UI_SCALE = 1.25
 
     # Move o conteúdo um pouco para dentro quando sobra espaço.
     CONTENT_SHIFT_X = 0.06
@@ -127,7 +127,7 @@ class HomeFrame(QWidget):
         pen.setWidth(max(2, round(3 * scale)))
         painter.setPen(pen)
 
-        y = self._y(66)
+        y = self._y(80)
 
         painter.drawLine(
             QPointF(self._x(18), y),
