@@ -51,8 +51,8 @@ class FileSelectionCard(QWidget):
             "reprocessar.svg",
         ],
         "file": [
-            "arquivo.svg"
-        ]
+            "arquivo.svg",
+        ],
     }
 
     def __init__(
@@ -76,7 +76,7 @@ class FileSelectionCard(QWidget):
         self.selected_path = ""
         self.icon_pixmap = QPixmap()
 
-        self.header_combo_callback = None 
+        self.header_combo_callback = None
 
         self.icon_container = QLabel(self)
         self.icon_container.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -126,7 +126,7 @@ class FileSelectionCard(QWidget):
                             text,
                             self,
                             padding="0px",
-                            font_size="11px",
+                            font_size=11,
                             disable_min_size=True,
                         )
                     except TypeError:
@@ -188,9 +188,7 @@ class FileSelectionCard(QWidget):
             self.action_button.setText("Selecionar")
             return
 
-        display = self._short_path(path)
-
-        self.path_label.setText(display)
+        self.path_label.setText(self._short_path(path))
         self.path_label.setToolTip(path)
         self.action_button.setText("Alterar")
 
@@ -314,22 +312,41 @@ class FileSelectionCard(QWidget):
         )
 
         if is_small_width:
-            button_x = round(w - 165 * scale)
-            path_dot_x = round(w - 34 * scale)
-            path_label_x = round(w - 15 * scale)
-            path_label_w = 0
+            button_w = round(112 * scale)
+            button_h = round(29 * scale)
+
+            button_x = round(w - 128 * scale)
+            button_y = round(8 * scale)
+
+            path_dot_x = button_x
+            path_dot_w = 0
+
+            path_label_x = button_x
+            path_label_y = button_y + button_h + round(2 * scale)
+            path_label_w = button_w
+            path_label_h = round(16 * scale)
+
+            path_alignment = Qt.AlignmentFlag.AlignCenter | Qt.AlignmentFlag.AlignVCenter
         else:
             button_x = round(w - 315 * scale)
+            button_y = round((h - button_h) / 2)
+
             path_dot_x = round(w - 168 * scale)
+            path_dot_w = round(20 * scale)
+
             path_label_x = round(w - 142 * scale)
+            path_label_y = round((h - 24 * scale) / 2)
             path_label_w = round(132 * scale)
+            path_label_h = round(24 * scale)
+
+            path_alignment = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 
         title_y = round(8 * scale if has_combo else 12 * scale)
         subtitle_y = round(28 * scale if has_combo else 32 * scale)
 
         available_text_w = max(
-            round(190 * scale),
-            button_x - text_x - round(34 * scale),
+            round(170 * scale),
+            button_x - text_x - round(26 * scale),
         )
 
         self.title_label.setGeometry(
@@ -358,7 +375,7 @@ class FileSelectionCard(QWidget):
 
         self.action_button.setGeometry(
             button_x,
-            round((h - button_h) / 2),
+            button_y,
             button_w,
             button_h,
         )
@@ -366,19 +383,23 @@ class FileSelectionCard(QWidget):
         self.path_dot.setGeometry(
             path_dot_x,
             round((h - 20 * scale) / 2),
-            round(20 * scale),
+            path_dot_w,
             round(20 * scale),
         )
 
+        self.path_label.setAlignment(path_alignment)
         self.path_label.setGeometry(
             path_label_x,
-            round((h - 24 * scale) / 2),
+            path_label_y,
             path_label_w,
-            round(24 * scale),
+            path_label_h,
         )
 
+        if self.selected_path:
+            self.path_label.setText(self._short_path(self.selected_path))
+
         self.path_dot.setVisible(bool(self.selected_path) and not is_small_width)
-        self.path_label.setVisible(bool(self.selected_path) and not is_small_width)
+        self.path_label.setVisible(bool(self.selected_path))
 
         self.apply_dynamic_styles(scale)
 
@@ -398,6 +419,19 @@ class FileSelectionCard(QWidget):
             return ""
 
         name = os.path.basename(os.path.normpath(path))
+        card_w = max(1, self.width())
+
+        if card_w < 520:
+            if len(name) > 8:
+                return name[:7] + "…"
+
+            return name
+
+        if card_w < 720:
+            if len(name) > 13:
+                return name[:12] + "…"
+
+            return name
 
         if len(name) > 30:
             return name[:27] + "..."
