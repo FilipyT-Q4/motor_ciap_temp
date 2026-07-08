@@ -57,6 +57,14 @@ def selecionar_e_carregar_arquivo_excel(titulo):
         print(f"Erro ao carregar {titulo}: {e}")
         exit()
 
+import os
+import sys
+import pandas as pd
+
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+
 def selecionar_e_carregar_arquivo_excel_pyside(titulo):
     """
     Retorna (DataFrame, caminho)
@@ -67,16 +75,28 @@ def selecionar_e_carregar_arquivo_excel_pyside(titulo):
     if app is None:
         app = QApplication(sys.argv)
 
+    settings = QSettings("Quantum4", "MotorCIAP")
+
+    ultimo_diretorio = settings.value("arquivos/ultimo_diretorio", "")
+
+    if not ultimo_diretorio or not os.path.isdir(ultimo_diretorio):
+        ultimo_diretorio = os.path.expanduser("~/Documents")
+
     caminho, _ = QFileDialog.getOpenFileName(
         None,
         titulo,
-        "",
+        ultimo_diretorio,
         "Planilhas Excel (*.xlsx *.xls)"
     )
 
     if not caminho:
         print(f"Arquivo não selecionado: {titulo}")
         return pd.DataFrame(), ""
+
+    settings.setValue(
+        "arquivos/ultimo_diretorio",
+        os.path.dirname(caminho)
+    )
 
     try:
         df = pd.read_excel(caminho, header=None)

@@ -95,7 +95,7 @@ def selecionar_arquivo_base_sped_individual():
 
     settings = QSettings("Quantum4", "MotorCIAP")
 
-    ultimo_diretorio = settings.value("sped/ultimo_diretorio", "")
+    ultimo_diretorio = settings.value("arquivos/ultimo_diretorio", "")
 
     if not ultimo_diretorio or not os.path.isdir(ultimo_diretorio):
         ultimo_diretorio = os.path.expanduser("~/Documents")
@@ -112,7 +112,7 @@ def selecionar_arquivo_base_sped_individual():
         return None, None, None
 
     settings.setValue(
-        "sped/ultimo_diretorio",
+        "arquivos/ultimo_diretorio",
         os.path.dirname(arquivo_escolhido)
     )
 
