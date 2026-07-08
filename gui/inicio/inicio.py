@@ -5,7 +5,7 @@ from PySide6.QtGui import QPainter, QColor, QFont
 from PySide6.QtWidgets import QPushButton, QMessageBox, QAbstractButton
 from typing import Callable, cast
 
-from parser.carrega_excel import selecionar_e_carregar_arquivo_excel
+from parser.carrega_excel import selecionar_e_carregar_arquivo_excel, selecionar_e_carregar_arquivo_excel_pyside
 from parser.sped_parser import selecionar_arquivo_base_sped_individual
 from helpers import get_arquivos_dir
 
@@ -426,7 +426,7 @@ class InicioFrame(QuantumNav):
 
     def carregar_planilha(self, titulo, card, chave):
         try:
-            df_planilha, caminho = selecionar_e_carregar_arquivo_excel(
+            df_planilha, caminho = selecionar_e_carregar_arquivo_excel_pyside(
                 f"Selecione o arquivo: '{titulo}'"
             )
 

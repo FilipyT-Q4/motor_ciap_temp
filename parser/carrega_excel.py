@@ -1,7 +1,9 @@
 import tkinter as tk
 from tkinter import filedialog, simpledialog, messagebox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 import pandas as pd
 import re
+import sys
 
 def normalizar_headers(df):
     df.columns = (
@@ -54,6 +56,43 @@ def selecionar_e_carregar_arquivo_excel(titulo):
     except Exception as e:
         print(f"Erro ao carregar {titulo}: {e}")
         exit()
+
+def selecionar_e_carregar_arquivo_excel_pyside(titulo):
+    """
+    Retorna (DataFrame, caminho)
+    """
+
+    app = QApplication.instance()
+
+    if app is None:
+        app = QApplication(sys.argv)
+
+    caminho, _ = QFileDialog.getOpenFileName(
+        None,
+        titulo,
+        "",
+        "Planilhas Excel (*.xlsx *.xls)"
+    )
+
+    if not caminho:
+        print(f"Arquivo não selecionado: {titulo}")
+        return pd.DataFrame(), ""
+
+    try:
+        df = pd.read_excel(caminho, header=None)
+
+        print(f"{titulo} carregado com sucesso.")
+        return df, caminho
+
+    except Exception as e:
+        QMessageBox.critical(
+            None,
+            "Erro",
+            f"Erro ao carregar {titulo}:\n{e}"
+        )
+
+        print(f"Erro ao carregar {titulo}: {e}")
+        return pd.DataFrame(), ""
 
 def carregar_planilhas_auxiliares():
     df_ciap = selecionar_e_carregar_arquivo_excel("Selecione o arquivo: Base dados CIAP")
