@@ -1,8 +1,9 @@
 import os
 
+from typing import cast
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QPixmap, QIcon
-from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QComboBox
+from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QComboBox, QAbstractButton
 
 from globals import ASSETS
 
@@ -115,25 +116,30 @@ class FileSelectionCard(QWidget):
 
         self._load_icon()
 
-    def _create_action_button(self, text):
+    def _create_action_button(self, text: str) -> QAbstractButton:
         if QuantumButton is not None:
             for factory_name in ("infoSecondary", "secondary", "primary"):
                 factory = getattr(QuantumButton, factory_name, None)
 
                 if callable(factory):
                     try:
-                        return factory(
-                            text,
-                            self,
-                            padding="0px",
-                            font_size=11,
-                            disable_min_size=True,
+                        button = cast(
+                            QAbstractButton,
+                            factory(
+                                text,
+                                self,
+                                padding="0px",
+                                font_size=11,
+                                disable_min_size=True,
+                            ),
                         )
                     except TypeError:
                         try:
-                            return factory(text, self)
+                            button = cast(QAbstractButton, factory(text, self))
                         except TypeError:
-                            pass
+                            continue
+
+                    return button
 
         return QPushButton(text, self)
 
