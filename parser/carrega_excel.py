@@ -4,12 +4,17 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 import pandas as pd
 import re
 import sys
+import openpyxl as pxl
 
 def normalizar_headers(df):
     df.columns = (
         df.columns.str.strip().str.lower()  # força tudo em minúsculas para consistência
     )
     return df
+
+def identificador_cabecalho_cor(caminho):
+   pass
+
 
 def selecionar_e_carregar_arquivo_excel(titulo):
     """
