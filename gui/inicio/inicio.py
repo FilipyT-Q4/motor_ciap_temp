@@ -2,7 +2,8 @@ import os
 
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QPainter, QColor, QFont
-from PySide6.QtWidgets import QPushButton, QMessageBox
+from PySide6.QtWidgets import QPushButton, QMessageBox, QAbstractButton
+from typing import Callable, cast
 
 from parser.carrega_excel import selecionar_e_carregar_arquivo_excel
 from parser.sped_parser import selecionar_arquivo_base_sped_individual
@@ -335,7 +336,12 @@ class InicioFrame(QuantumNav):
     # Buttons
     # ------------------------------------------------------------------
 
-    def _create_footer_button(self, text, callback, primary):
+    def _create_footer_button(
+        self,
+        text: str,
+        callback: Callable[[], None],
+        primary: bool,
+    ) -> QAbstractButton:
         if QuantumButton is not None:
             factory_names = (
                 ["primary", "infoPrimary"]
@@ -348,16 +354,19 @@ class InicioFrame(QuantumNav):
 
                 if callable(factory):
                     try:
-                        button = factory(
-                            text,
-                            self,
-                            padding="0px",
-                            font_size="12px",
-                            disable_min_size=True,
+                        button = cast(
+                            QAbstractButton,
+                            factory(
+                                text,
+                                self,
+                                padding="0px",
+                                font_size="12px",
+                                disable_min_size=True,
+                            ),
                         )
                     except TypeError:
                         try:
-                            button = factory(text, self)
+                            button = cast(QAbstractButton, factory(text, self))
                         except TypeError:
                             continue
 
