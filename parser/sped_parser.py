@@ -1,6 +1,8 @@
 import os
+import sys
 import tkinter as tk
 from tkinter import filedialog
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 import re
 from helpers import normalizar_cod_item_sped, deduplicar_preservando_ordem
 
@@ -68,44 +70,93 @@ def selecionar_arquivo_base_sped(pasta_speds):
     print("[ERRO] Registro |0000| com data não encontrado no arquivo base.")
     return None, None, None
 
+import os
+import re
+import sys
+
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+
 def selecionar_arquivo_base_sped_individual():
     """
-    Permite o usuário selecionar um arquivo .txt SPED como base.\n
-    Extrai mês e ano de apuração a partir do conteúdo do arquivo escolhido.\n
-    Retorna (localização do arquivo, mes, ano)
+    Permite o usuário selecionar um arquivo .txt SPED como base.
+
+    Extrai mês e ano de apuração a partir do conteúdo do arquivo escolhido.
+
+    Retorna:
+        (localizacao_do_arquivo, mes, ano)
     """
 
-    # 1. Janela para o usuário escolher qual arquivo SPED usar como base
-    root = tk.Tk()
-    root.withdraw()
-    arquivo_escolhido = filedialog.askopenfilename(
-        title="Selecione o arquivo SPED base (do mês atual)",
-        filetypes=[("Arquivos SPED", "*.txt")]
+    app = QApplication.instance()
+
+    if app is None:
+        app = QApplication(sys.argv)
+
+    settings = QSettings("Quantum4", "MotorCIAP")
+
+    ultimo_diretorio = settings.value("arquivos/ultimo_diretorio", "")
+
+    if not ultimo_diretorio or not os.path.isdir(ultimo_diretorio):
+        ultimo_diretorio = os.path.expanduser("~/Documents")
+
+    arquivo_escolhido, _ = QFileDialog.getOpenFileName(
+        None,
+        "Selecione o arquivo SPED base (do mês atual)",
+        ultimo_diretorio,
+        "Arquivos SPED (*.txt)"
     )
 
     if not arquivo_escolhido:
         print("[ERRO] Nenhum arquivo selecionado.")
         return None, None, None
 
-    # 2. Tentar extrair mês e ano de apuração do conteúdo do SPED
+    settings.setValue(
+        "arquivos/ultimo_diretorio",
+        os.path.dirname(arquivo_escolhido)
+    )
+
     try:
         with open(arquivo_escolhido, "r", encoding="ISO-8859-1") as f:
             for linha in f:
                 if linha.startswith("|0000|"):
                     partes = linha.strip().split("|")
+
                     if len(partes) >= 7:
                         data_ini = partes[4].strip()
                         match = re.match(r"(\d{2})(\d{2})(\d{4})", data_ini)
+
                         if match:
-                            dia, mes, ano = match.groups()
-                            print(f"[✓] Mês e ano extraídos do arquivo base: {mes}/{ano}")
+                            _dia, mes, ano = match.groups()
+
+                            print(
+                                f"[✓] Mês e ano extraídos do arquivo base: "
+                                f"{mes}/{ano}"
+                            )
+
                             return arquivo_escolhido, int(mes), int(ano)
-                    break  # encontramos o 0000, não precisa continuar
+
+                    break
+
     except Exception as e:
         print(f"[ERRO] Falha ao ler o arquivo base: {e}")
+
+        QMessageBox.critical(
+            None,
+            "Erro",
+            f"Falha ao ler o arquivo SPED base:\n{e}"
+        )
+
         return None, None, None
 
     print("[ERRO] Registro |0000| com data não encontrado no arquivo base.")
+
+    QMessageBox.critical(
+        None,
+        "Erro",
+        "Registro |0000| com data não encontrado no arquivo base."
+    )
+
     return None, None, None
 
 def extrair_c100_dados(arquivos_sped):
