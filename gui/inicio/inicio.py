@@ -5,7 +5,7 @@ from PySide6.QtGui import QPainter, QColor, QFont
 from PySide6.QtWidgets import QPushButton, QMessageBox, QAbstractButton
 from typing import Callable, cast
 
-from parser.carrega_excel import selecionar_e_carregar_arquivo_excel, selecionar_e_carregar_arquivo_excel_pyside
+from parser.carrega_excel import normalizar_headers, selecionar_e_carregar_arquivo_excel, selecionar_e_carregar_arquivo_excel_pyside
 from parser.sped_parser import selecionar_arquivo_base_sped_individual
 from helpers import get_arquivos_dir
 
@@ -495,17 +495,32 @@ class InicioFrame(QuantumNav):
             return df
 
         try:
-            linha_inicio = int(linha_escolhida) - 1
+            header_index = int(linha_escolhida) - 1
         except Exception:
             return df
 
-        if linha_inicio < 0:
-            linha_inicio = 0
+        if header_index < 0:
+            header_index = 0
 
-        if linha_inicio >= len(df):
+        if header_index >= len(df):
             return df
 
-        return df.iloc[linha_inicio:].reset_index(drop=True)
+        df_processado = df.copy()
+
+        # A linha escolhida vira o header.
+        novos_headers = df_processado.iloc[header_index].tolist()
+
+        # Os dados começam depois da linha do header.
+        df_processado = df_processado.iloc[header_index + 1:].reset_index(drop=True)
+
+        df_processado.columns = novos_headers
+
+        try:
+            df_processado = normalizar_headers(df_processado)
+        except NameError:
+            pass
+
+        return df_processado
 
     def carregar_dados(self):
         try:
